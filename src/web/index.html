@@ -372,35 +372,64 @@
             <header class="painel-head">
               <div>
                 <h2>Conteúdo</h2>
-                <p>O que está dando mais visualização no seu nicho, e ideias pra você postar.</p>
+                <p>O que está dando resultado no seu nicho, e a melhor opção pra você postar.</p>
               </div>
             </header>
             <div class="cards">
               <section class="card ct-setup">
-                <h3>Seus temas</h3>
-                <div class="ct-chips" id="ct-chips"></div>
-                <form class="remote-form" id="ct-topic-form"><input id="ct-topic" type="text" maxlength="60" placeholder="Adicionar tema (ex.: g-funk beat, boombap dark…)" /><button class="ghost small-btn" type="submit">+ Tema</button></form>
+                <div class="ct-two">
+                  <div>
+                    <h3>Temas (busca no YouTube)</h3>
+                    <div class="ct-chips" id="ct-chips"></div>
+                    <form class="remote-form" id="ct-topic-form"><input id="ct-topic" type="text" maxlength="60" placeholder="Adicionar tema (ex.: g-funk beat)" /><button class="ghost small-btn" type="submit">+ Tema</button></form>
+                  </div>
+                  <div>
+                    <h3>Hashtags (TikTok e Instagram)</h3>
+                    <div class="ct-chips" id="ct-tags"></div>
+                    <form class="remote-form" id="ct-tag-form"><input id="ct-tag" type="text" maxlength="40" placeholder="Adicionar hashtag (ex.: boombap)" /><button class="ghost small-btn" type="submit">+ #</button></form>
+                  </div>
+                </div>
                 <h3 class="xm-sub">Sobre você</h3>
                 <textarea id="ct-about" rows="3" maxlength="800" placeholder="Ex.: produtor de beats boombap e G-funk no Ableton, faço beats pra MCs, tenho um canal de cortes de games…"></textarea>
                 <div class="ct-run">
-                  <select id="ct-days"><option value="30">Últimos 30 dias</option><option value="7">Últimos 7 dias</option></select>
-                  <input id="ct-focus" type="text" placeholder="Foco (opcional): ex. reels pra vender beats" />
-                  <button class="primary" id="ct-go" type="button">🔎 Analisar</button>
+                  <select id="ct-days"><option value="1">Últimas 24 h</option><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select>
+                  <span class="ct-plat"><label><input type="checkbox" value="youtube" checked /> YouTube</label><label><input type="checkbox" value="tiktok" /> TikTok</label><label><input type="checkbox" value="instagram" /> Instagram</label></span>
+                  <button class="primary" id="ct-go" type="button">🔎 Buscar</button>
                 </div>
-                <p class="muted small" id="ct-status">Os números vêm do YouTube (vídeos e Shorts). Instagram e TikTok não liberam esses números de graça, mas o que bomba no YouTube costuma bombar nos Reels e no TikTok também.</p>
+                <p class="muted small" id="ct-status"></p>
+                <p class="muted small" id="ct-social"></p>
+              </section>
+              <section class="card ct-filters-card" id="ct-filters-card" hidden>
+                <h3>Filtros</h3>
+                <div class="ct-filters">
+                  <label>Formato <select id="ct-f-format"><option value="todos">Todos</option><option value="curto">Curtos (Reels, Shorts, TikTok)</option><option value="longo">Vídeos longos</option><option value="foto">Fotos e carrosséis</option></select></label>
+                  <label>Idioma <select id="ct-f-lang"><option value="pt">Português</option><option value="todos">Todos</option></select></label>
+                  <label>Ordenar <select id="ct-f-sort"><option value="velocidade">Crescendo mais rápido</option><option value="views">Mais vistos</option><option value="engajamento">Mais engajamento</option></select></label>
+                  <label>Mínimo <select id="ct-f-min"><option value="0">qualquer</option><option value="10000">10 mil views</option><option value="100000">100 mil views</option><option value="1000000">1 mi views</option></select></label>
+                  <label class="ct-f-plat">Rede <span id="ct-f-plat"></span></label>
+                  <label class="ct-f-ex">Tirar palavras <input id="ct-f-ex" type="text" placeholder="ex.: free, reaction" /></label>
+                </div>
+                <p class="muted small" id="ct-count"></p>
+                <div class="ct-run">
+                  <input id="ct-focus" type="text" placeholder="Foco das ideias (opcional): ex. vender beats, crescer o canal" />
+                  <button class="primary" id="ct-ideas-go" type="button">✨ Achar a melhor opção</button>
+                </div>
+              </section>
+              <section class="card ct-best" id="ct-best-card" hidden>
+                <h3>⭐ Melhor opção pra você agora</h3>
+                <div id="ct-best"></div>
               </section>
               <section class="card ct-formats" id="ct-formats-card" hidden>
-                <h3>Formatos que mais dão views</h3>
+                <h3>Formatos que mais dão resultado</h3>
                 <p id="ct-summary"></p>
                 <ol class="ct-formats" id="ct-formats"></ol>
               </section>
               <section class="card ct-ideas" id="ct-ideas-card" hidden>
-                <h3>Ideias pra você</h3>
+                <h3>Outras ideias</h3>
                 <div class="ct-idea-grid" id="ct-ideas"></div>
               </section>
               <section class="card ct-top" id="ct-top-card" hidden>
-                <h3>Mais vistos do período</h3>
-                <div class="seg" id="ct-filter"><button data-f="all" class="on">Tudo</button><button data-f="short">Shorts</button><button data-f="long">Vídeos</button></div>
+                <h3>Os conteúdos</h3>
                 <ul class="ct-videos" id="ct-videos"></ul>
               </section>
               <section class="card ct-saved">

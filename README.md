@@ -105,7 +105,14 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 
 **Timer de dormir.** "Desliga a TV e o PC em 40 minutos", "para a rádio em meia hora", ou os botões 15/30/45/60/90 min na aba Casa. Avisa 1 minuto antes, com botão para cancelar. O PC suspende (ou desliga, se você escolher). Se o Kairos for fechado, o timer some junto.
 
-**Aba Conteúdo.** O que está dando mais visualização no seu nicho e ideias pra você postar. Você escolhe os temas (ex.: "beat boombap", "g-funk beat", "produção musical ableton") e escreve um "sobre você"; o Kairos pega os vídeos e Shorts mais vistos dos últimos 7 ou 30 dias no YouTube, mostra os **formatos que mais dão views** (cookup, sample flip, antes e depois…) e cria **ideias de reels, shorts, posts e carrosséis** com gancho, roteiro e legenda. Salve as boas na ☆. No chat: "o que está dando view no meu nicho?", "me dá ideias de reels pra vender beats". Os números vêm do YouTube porque Instagram e TikTok não liberam esses dados de graça. Com `YOUTUBE_KEY` no `.env` usa a API oficial (mais precisa); sem ela, lê a página de busca.
+**Aba Conteúdo.** O que está dando resultado no seu nicho e a melhor opção pra você postar. Você escolhe os **temas** (busca no YouTube), as **hashtags** (TikTok e Instagram) e escreve um "sobre você". Depois:
+- **Buscar** nos últimos 1, 7, 30 ou 90 dias, em YouTube, TikTok e Instagram;
+- **Filtros** na hora: formato (curtos, vídeos longos, fotos/carrosséis), idioma (só português), rede, mínimo de views, tirar palavras, e ordenar por **crescendo mais rápido** (views por dia), mais vistos ou mais engajamento;
+- **Achar a melhor opção**: a IA lê o que passou nos filtros e devolve a **melhor aposta pra você agora** (com o porquê, gancho, roteiro e legenda), os formatos que mais dão resultado e outras ideias. Salve as boas na ☆.
+
+No chat: "o que está dando view no meu nicho?", "qual o melhor reels pra eu fazer essa semana pra vender beats?".
+
+YouTube funciona sem nada (com `YOUTUBE_KEY` fica mais preciso). **TikTok e Instagram** não liberam esses números de graça: o Kairos usa o **Apify**, um serviço que lê os dados públicos deles. Crie uma conta grátis em apify.com, copie o token (Settings → API & Integrations) e ponha em `KAIROS_APIFY` no `.env`. A conta grátis vem com um crédito mensal, e cada busca gasta um pouco (os resultados ficam guardados por 12 h pra economizar). Sem o token, a aba mostra links pra abrir as hashtags no TikTok, no Instagram e no Creative Center do TikTok.
 
 **Xeque Mate (pelo chat).** Pedidos, estoque, ideias de estampa e legendas continuam funcionando pelo chat ("anota um pedido do Lucas…", "vendi 2 G da Rei Caído"). Ficam em `%APPDATA%\kairos\xequemate.json`.
 

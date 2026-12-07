@@ -1,12 +1,12 @@
-// Conteúdo: o que está dando mais visualização nos temas do seu trabalho e ideias de post,
-// reels e shorts a partir disso.
+// Conteúdo: o que está dando mais visualização nos temas do seu trabalho (YouTube, TikTok e
+// Instagram) e a melhor ideia de post, reels ou short para você fazer a partir disso.
 //
-// Os números vêm do YouTube (vídeos e Shorts): os mais vistos de cada tema nos últimos 7 ou 30
-// dias. Com YOUTUBE_KEY no .env usa a API oficial; sem ela, lê a página de busca do YouTube.
-// Instagram e TikTok não têm um jeito grátis e permitido de ler os números, então o YouTube
-// serve de termômetro (o que bomba lá costuma bombar nos Reels e no TikTok também).
-// A IA (Groq) junta tudo em formatos que funcionam e ideias feitas para você.
-// Temas, o "sobre você" e as ideias salvas ficam em conteudo.json (pasta de dados do Kairos).
+// - YouTube: sempre. Com YOUTUBE_KEY no .env usa a API oficial; sem ela, lê a página de busca.
+// - TikTok e Instagram: não têm API grátis para isso. Com um token do Apify (KAIROS_APIFY, conta
+//   grátis com crédito mensal) o Kairos usa os coletores públicos deles; sem token, essas duas
+//   ficam de fora (e a tela mostra links para abrir as hashtags no site).
+// A IA (Groq) junta tudo: formatos que mais dão views, a melhor opção para você agora e ideias.
+// Temas, hashtags, o "sobre você" e as ideias salvas ficam em conteudo.json (pasta de dados).
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,25 +14,33 @@ import { randomUUID } from 'node:crypto'
 import { dataDir } from './memory.ts'
 import { chat } from './groq.ts'
 
-export interface TrendVideo {
+export type Platform = 'youtube' | 'tiktok' | 'instagram'
+export type Format = 'curto' | 'longo' | 'foto'
+
+export interface Item {
+  platform: Platform
   id: string
   title: string
-  channel: string
+  author: string
   views: number
-  /** Dias desde a publicação (aproximado). */
+  likes: number
+  comments: number
+  /** Dias desde a publicação (aproximado; 999 = desconhecido). */
   ageDays: number
-  short: boolean
+  format: Format
   seconds: number
   topic: string
   url: string
   thumb: string
+  lang: 'pt' | 'en' | '?'
 }
 
-export interface Format {
+export interface FormatInsight {
   name: string
   why: string
   examples: string[]
   avgViews: number
+  platforms: string
 }
 
 export interface IdeaC {
@@ -44,11 +52,13 @@ export interface IdeaC {
   caption: string
   platform: string
   basedOn?: string
+  why?: string
   created?: number
 }
 
 interface Store {
   topics: string[]
+  hashtags: string[]
   about: string
   ideas: IdeaC[]
 }
@@ -59,9 +69,14 @@ const FILE = () => join(dataDir(), 'conteudo.json')
 export function loadContent(): Store {
   try {
     const s = JSON.parse(readFileSync(FILE(), 'utf-8'))
-    return { topics: Array.isArray(s.topics) && s.topics.length ? s.topics : DEFAULT_TOPICS, about: String(s.about ?? ''), ideas: Array.isArray(s.ideas) ? s.ideas : [] }
+    return {
+      topics: Array.isArray(s.topics) && s.topics.length ? s.topics : DEFAULT_TOPICS,
+      hashtags: Array.isArray(s.hashtags) ? s.hashtags : [],
+      about: String(s.about ?? ''),
+      ideas: Array.isArray(s.ideas) ? s.ideas : []
+    }
   } catch {
-    return { topics: DEFAULT_TOPICS, about: '', ideas: [] }
+    return { topics: DEFAULT_TOPICS, hashtags: [], about: '', ideas: [] }
   }
 }
 function save(s: Store): void {
@@ -69,14 +84,26 @@ function save(s: Store): void {
   writeFileSync(FILE(), JSON.stringify(s, null, 2), 'utf-8')
 }
 
-export function setTopics(topics: string[], about?: string): Store {
+const cleanTag = (t: string) =>
+  String(t)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9_]/g, '')
+    .slice(0, 40)
+
+export function setTopics(topics: string[], about?: string, hashtags?: string[]): Store {
   const s = loadContent()
   const clean = [...new Set(topics.map((t) => String(t).trim().slice(0, 60)).filter(Boolean))].slice(0, 8)
   if (clean.length) s.topics = clean
   if (about !== undefined) s.about = String(about).slice(0, 800)
+  if (hashtags !== undefined) s.hashtags = [...new Set(hashtags.map(cleanTag).filter(Boolean))].slice(0, 8)
   save(s)
   return s
 }
+
+/** Hashtags para TikTok/Instagram: as escolhidas ou, sem elas, os temas juntos ("beat boombap" → beatboombap). */
+export const hashtagsFor = (s: Store) => (s.hashtags.length ? s.hashtags : s.topics.map(cleanTag).filter(Boolean)).slice(0, 5)
 
 export function saveIdeaC(idea: IdeaC): IdeaC {
   const s = loadContent()
@@ -97,7 +124,7 @@ export function removeIdeaC(id: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Ler o YouTube
+// Utilidades
 // ---------------------------------------------------------------------------
 
 /** "1,2 mi de visualizações", "345 mil", "12.345 views", "1.2M views" → número. */
@@ -108,7 +135,6 @@ export function parseViews(text: string): number {
   if (!m) return 0
   const unit = m[2]
   let num = m[1]
-  // Com sufixo, a vírgula/ponto é decimal ("1,2 mi"); sem sufixo, é separador de milhar ("12.345").
   if (unit) num = num.replace(',', '.')
   else num = num.replace(/[.,]/g, '')
   const n = Number(num)
@@ -116,7 +142,7 @@ export function parseViews(text: string): number {
   return Math.round(n * mult)
 }
 
-/** "há 3 dias", "há 2 semanas", "3 days ago", "Transmitido há 5 horas" → dias. */
+/** "há 3 dias", "há 2 semanas", "3 days ago" → dias. */
 export function parseAge(text: string): number {
   const s = String(text ?? '').toLowerCase()
   const m = s.match(/(\d+)\s*(segundo|second|minuto|minute|hora|hour|dia|day|semana|week|m[eê]s|month|ano|year)/)
@@ -129,6 +155,26 @@ export function parseAge(text: string): number {
   if (/m[eê]s|month/.test(u)) return n * 30
   return n * 365
 }
+
+/** Português ou inglês pelo jeito do texto (palavras comuns e acentos). */
+export function langOf(text: string): Item['lang'] {
+  const s = ` ${String(text).toLowerCase()} `
+  const pt = (s.match(/ (de|do|da|que|como|pra|para|você|voce|não|nao|meu|minha|com|um|uma|beat de|fiz|fazer) |ção|ões|ã|õ|é /g) ?? []).length
+  const en = (s.match(/ (the|how|to|with|my|your|making|made|from|in|for|and|i|this|of) /g) ?? []).length
+  return pt > en ? 'pt' : en > pt ? 'en' : '?'
+}
+
+export const ageFromIso = (iso: string) => {
+  const t = Date.parse(iso)
+  return Number.isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / 86_400_000)) : 999
+}
+
+export const fmtViews = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} mi` : n >= 1e3 ? `${Math.round(n / 1e3)} mil` : String(n))
+
+/** Views por dia desde a publicação: mostra o que está crescendo rápido agora. */
+export const perDay = (i: Item) => Math.round(i.views / Math.max(1, i.ageDays === 999 ? 30 : i.ageDays))
+/** Curtidas + comentários por view (quando a plataforma informa). */
+export const engagement = (i: Item) => (i.views > 0 && (i.likes || i.comments) ? (i.likes + i.comments) / i.views : 0)
 
 const parseLength = (t: string) => String(t ?? '').split(':').map(Number).reduce((a, b) => a * 60 + b, 0)
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36'
@@ -172,61 +218,77 @@ function jsonAfter(html: string, marker: string): any {
   return null
 }
 
-const text = (t: any) => (t?.simpleText ?? (t?.runs ?? []).map((r: any) => r.text).join('') ?? '') as string
+const txt = (t: any) => (t?.simpleText ?? (t?.runs ?? []).map((r: any) => r.text).join('') ?? '') as string
 
-/** Busca no YouTube ordenando pelos mais vistos do período (filtro da própria página). */
-async function scrapeSearch(topic: string, days: 7 | 30): Promise<TrendVideo[]> {
-  // sp: "mais vistos" + "esta semana"/"este mês" + só vídeos.
-  const sp = days === 7 ? 'CAMSBAgDEAE%3D' : 'CAMSBAgEEAE%3D'
-  const res = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(topic)}&sp=${sp}&hl=pt-BR&gl=BR`, {
+// ---------------------------------------------------------------------------
+// YouTube
+// ---------------------------------------------------------------------------
+
+/** Filtro da busca: mais vistos + data de envio (hoje, semana, mês, ano) + só vídeos. */
+function spFor(days: number): string {
+  const when = days <= 1 ? 2 : days <= 7 ? 3 : days <= 31 ? 4 : 5
+  return encodeURIComponent(Buffer.from([0x08, 0x03, 0x12, 0x04, 0x08, when, 0x10, 0x01]).toString('base64'))
+}
+
+async function scrapeYoutube(query: string, topic: string, days: number): Promise<Item[]> {
+  const res = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=${spFor(days)}&hl=pt-BR&gl=BR`, {
     headers: { 'User-Agent': UA, 'Accept-Language': 'pt-BR,pt;q=0.9', Cookie: 'CONSENT=YES+1' },
     signal: AbortSignal.timeout(15_000)
   })
   if (!res.ok) throw new Error(`o YouTube respondeu ${res.status}`)
   const data = jsonAfter(await res.text(), 'ytInitialData')
   if (!data) throw new Error('não consegui ler a busca do YouTube')
-  const out: TrendVideo[] = []
+  const out: Item[] = []
   for (const v of findAll(data, 'videoRenderer')) {
     if (!v?.videoId) continue
-    const seconds = parseLength(text(v.lengthText))
+    const seconds = parseLength(txt(v.lengthText))
     const url = v.navigationEndpoint?.commandMetadata?.webCommandMetadata?.url ?? ''
+    const title = txt(v.title)
     out.push({
-      id: v.videoId,
-      title: text(v.title),
-      channel: text(v.ownerText ?? v.longBylineText),
-      views: parseViews(text(v.viewCountText)),
-      ageDays: parseAge(text(v.publishedTimeText)),
-      short: url.startsWith('/shorts/') || (seconds > 0 && seconds <= 60),
+      platform: 'youtube',
+      id: `yt:${v.videoId}`,
+      title,
+      author: txt(v.ownerText ?? v.longBylineText),
+      views: parseViews(txt(v.viewCountText)),
+      likes: 0,
+      comments: 0,
+      ageDays: parseAge(txt(v.publishedTimeText)),
+      format: url.startsWith('/shorts/') || (seconds > 0 && seconds <= 60) ? 'curto' : 'longo',
       seconds,
       topic,
       url: `https://www.youtube.com${url.startsWith('/') ? url : `/watch?v=${v.videoId}`}`,
-      thumb: `https://i.ytimg.com/vi/${v.videoId}/mqdefault.jpg`
+      thumb: `https://i.ytimg.com/vi/${v.videoId}/mqdefault.jpg`,
+      lang: langOf(title)
     })
   }
-  // Shorts aparecem numa prateleira à parte.
   for (const r of findAll(data, 'reelItemRenderer')) {
     if (!r?.videoId) continue
+    const title = txt(r.headline)
     out.push({
-      id: r.videoId,
-      title: text(r.headline),
-      channel: '',
-      views: parseViews(text(r.viewCountText)),
-      ageDays: parseAge(text(r.publishedTimeText)),
-      short: true,
+      platform: 'youtube',
+      id: `yt:${r.videoId}`,
+      title,
+      author: '',
+      views: parseViews(txt(r.viewCountText)),
+      likes: 0,
+      comments: 0,
+      ageDays: parseAge(txt(r.publishedTimeText)),
+      format: 'curto',
       seconds: 0,
       topic,
       url: `https://www.youtube.com/shorts/${r.videoId}`,
-      thumb: `https://i.ytimg.com/vi/${r.videoId}/mqdefault.jpg`
+      thumb: `https://i.ytimg.com/vi/${r.videoId}/mqdefault.jpg`,
+      lang: langOf(title)
     })
   }
   return out
 }
 
-async function apiSearch(topic: string, days: 7 | 30, key: string): Promise<TrendVideo[]> {
+async function apiYoutube(topic: string, days: number, key: string): Promise<Item[]> {
   const after = new Date(Date.now() - days * 86_400_000).toISOString()
   const s: any = await (
     await fetch(
-      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&order=viewCount&maxResults=25&regionCode=BR&relevanceLanguage=pt&publishedAfter=${after}&q=${encodeURIComponent(topic)}&key=${key}`,
+      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&order=viewCount&maxResults=30&regionCode=BR&relevanceLanguage=pt&publishedAfter=${after}&q=${encodeURIComponent(topic)}&key=${key}`,
       { signal: AbortSignal.timeout(15_000) }
     )
   ).json()
@@ -234,78 +296,234 @@ async function apiSearch(topic: string, days: 7 | 30, key: string): Promise<Tren
   const ids = (s.items ?? []).map((i: any) => i.id?.videoId).filter(Boolean)
   if (!ids.length) return []
   const v: any = await (await fetch(`https://www.googleapis.com/youtube/v3/videos?part=statistics,contentDetails,snippet&id=${ids.join(',')}&key=${key}`, { signal: AbortSignal.timeout(15_000) })).json()
-  return (v.items ?? []).map((i: any) => {
+  return (v.items ?? []).map((i: any): Item => {
     const d = String(i.contentDetails?.duration ?? '')
     const m = d.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/) ?? []
     const seconds = Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0)
+    const title = String(i.snippet?.title ?? '')
     return {
-      id: i.id,
-      title: i.snippet?.title ?? '',
-      channel: i.snippet?.channelTitle ?? '',
+      platform: 'youtube',
+      id: `yt:${i.id}`,
+      title,
+      author: String(i.snippet?.channelTitle ?? ''),
       views: Number(i.statistics?.viewCount ?? 0),
-      ageDays: Math.floor((Date.now() - Date.parse(i.snippet?.publishedAt)) / 86_400_000),
-      short: seconds > 0 && seconds <= 60,
+      likes: Number(i.statistics?.likeCount ?? 0),
+      comments: Number(i.statistics?.commentCount ?? 0),
+      ageDays: ageFromIso(i.snippet?.publishedAt),
+      format: seconds > 0 && seconds <= 60 ? 'curto' : 'longo',
       seconds,
       topic,
       url: `https://www.youtube.com/watch?v=${i.id}`,
-      thumb: `https://i.ytimg.com/vi/${i.id}/mqdefault.jpg`
+      thumb: `https://i.ytimg.com/vi/${i.id}/mqdefault.jpg`,
+      lang: langOf(title)
     }
   })
 }
 
-const cache = new Map<string, { at: number; list: TrendVideo[] }>()
-
-export async function topVideos(topic: string, days: 7 | 30 = 30): Promise<TrendVideo[]> {
-  const key = `${topic.toLowerCase()}|${days}`
-  const hit = cache.get(key)
-  if (hit && Date.now() - hit.at < 6 * 3_600_000) return hit.list
-  const yt = process.env.YOUTUBE_KEY?.trim()
-  let list = yt ? await apiSearch(topic, days, yt).catch(() => scrapeSearch(topic, days)) : await scrapeSearch(topic, days)
-  // Garante o período mesmo se o filtro da página não pegar, e tira repetidos.
-  const seen = new Set<string>()
-  list = list.filter((v) => v.ageDays <= days + 1 && !seen.has(v.id) && seen.add(v.id)).sort((a, b) => b.views - a.views)
-  cache.set(key, { at: Date.now(), list })
-  return list
+async function youtube(topic: string, days: number): Promise<Item[]> {
+  const key = process.env.YOUTUBE_KEY?.trim()
+  if (key) return apiYoutube(topic, days, key).catch(() => scrapeYoutube(topic, topic, days))
+  // Duas buscas: a normal e uma puxando os Shorts.
+  const [a, b] = await Promise.all([scrapeYoutube(topic, topic, days), scrapeYoutube(`${topic} #shorts`, topic, days).catch(() => [] as Item[])])
+  return [...a, ...b]
 }
 
-export async function trends(topics: string[], days: 7 | 30 = 30): Promise<{ videos: TrendVideo[]; errors: string[] }> {
+// ---------------------------------------------------------------------------
+// TikTok e Instagram (Apify, opcional)
+// ---------------------------------------------------------------------------
+
+export const apifyToken = () => process.env.KAIROS_APIFY?.trim() || ''
+
+async function apify(actor: string, input: object): Promise<any[]> {
+  const res = await fetch(`https://api.apify.com/v2/acts/${actor}/run-sync-get-dataset-items?token=${encodeURIComponent(apifyToken())}&timeout=150`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+    signal: AbortSignal.timeout(170_000)
+  })
+  if (res.status === 401) throw new Error('o token do Apify (KAIROS_APIFY) não foi aceito')
+  if (res.status === 402) throw new Error('acabou o crédito grátis do Apify deste mês')
+  if (!res.ok) throw new Error(`o Apify respondeu ${res.status}`)
+  const j = await res.json()
+  return Array.isArray(j) ? j : []
+}
+
+async function tiktok(tags: string[], perTag: number): Promise<Item[]> {
+  const rows = await apify('clockworks~tiktok-scraper', { hashtags: tags, resultsPerPage: perTag, shouldDownloadVideos: false, shouldDownloadCovers: false, shouldDownloadSubtitles: false })
+  return rows
+    .filter((r) => r && (r.id || r.webVideoUrl))
+    .map((r): Item => {
+      const title = String(r.text ?? '')
+      const tag = (r.searchHashtag?.name ?? r.input ?? tags[0] ?? '') as string
+      return {
+        platform: 'tiktok',
+        id: `tt:${r.id ?? r.webVideoUrl}`,
+        title: title.slice(0, 200),
+        author: String(r.authorMeta?.name ?? r.authorMeta?.nickName ?? ''),
+        views: Number(r.playCount ?? 0),
+        likes: Number(r.diggCount ?? 0),
+        comments: Number(r.commentCount ?? 0),
+        ageDays: r.createTimeISO ? ageFromIso(r.createTimeISO) : r.createTime ? ageFromIso(new Date(Number(r.createTime) * 1000).toISOString()) : 999,
+        format: 'curto',
+        seconds: Number(r.videoMeta?.duration ?? 0),
+        topic: `#${String(tag).replace(/^#/, '')}`,
+        url: String(r.webVideoUrl ?? ''),
+        thumb: String(r.videoMeta?.coverUrl ?? ''),
+        lang: langOf(title)
+      }
+    })
+}
+
+async function instagram(tags: string[], perTag: number): Promise<Item[]> {
+  const rows = await apify('apify~instagram-hashtag-scraper', { hashtags: tags, resultsLimit: perTag })
+  return rows
+    .filter((r) => r && (r.id || r.url))
+    .map((r): Item => {
+      const title = String(r.caption ?? '')
+      const isVideo = /video|clip|reel/i.test(String(r.type ?? r.productType ?? ''))
+      return {
+        platform: 'instagram',
+        id: `ig:${r.id ?? r.shortCode ?? r.url}`,
+        title: title.slice(0, 200),
+        author: String(r.ownerUsername ?? ''),
+        views: Number(r.videoPlayCount ?? r.videoViewCount ?? 0),
+        likes: Math.max(0, Number(r.likesCount ?? 0)),
+        comments: Number(r.commentsCount ?? 0),
+        ageDays: r.timestamp ? ageFromIso(r.timestamp) : 999,
+        format: isVideo ? 'curto' : 'foto',
+        seconds: Number(r.videoDuration ?? 0),
+        topic: `#${String(r.hashtags?.[0] ?? r.inputUrl?.split('/tags/')[1]?.replace(/\/.*/, '') ?? tags[0] ?? '').replace(/^#/, '')}`,
+        url: String(r.url ?? (r.shortCode ? `https://www.instagram.com/p/${r.shortCode}/` : '')),
+        thumb: String(r.displayUrl ?? ''),
+        lang: langOf(title)
+      }
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Juntar tudo
+// ---------------------------------------------------------------------------
+
+const cache = new Map<string, { at: number; items: Item[] }>()
+
+async function cached(key: string, ttl: number, load: () => Promise<Item[]>): Promise<Item[]> {
+  const hit = cache.get(key)
+  if (hit && Date.now() - hit.at < ttl) return hit.items
+  const items = await load()
+  cache.set(key, { at: Date.now(), items })
+  return items
+}
+
+export interface FetchResult {
+  items: Item[]
+  errors: string[]
+  notes: string[]
+  days: number
+  platforms: Platform[]
+}
+
+export async function fetchContent(days = 30, platforms: Platform[] = ['youtube', 'tiktok', 'instagram']): Promise<FetchResult> {
+  const s = loadContent()
   const errors: string[] = []
-  const all = await Promise.all(
-    topics.slice(0, 8).map((t) =>
-      topVideos(t, days).catch((e) => {
-        errors.push(`${t}: ${(e as Error).message}`)
-        return [] as TrendVideo[]
-      })
-    )
-  )
+  const notes: string[] = []
+  const jobs: Promise<Item[]>[] = []
+  const d = Math.max(1, Math.min(90, days))
+  if (platforms.includes('youtube'))
+    for (const t of s.topics.slice(0, 8))
+      jobs.push(
+        cached(`yt|${t}|${d}`, 6 * 3_600_000, () => youtube(t, d)).catch((e) => {
+          errors.push(`YouTube "${t}": ${(e as Error).message}`)
+          return []
+        })
+      )
+  const tags = hashtagsFor(s)
+  const wantsSocial = platforms.filter((p) => p !== 'youtube')
+  if (wantsSocial.length && !apifyToken()) notes.push('TikTok e Instagram precisam do token grátis do Apify (KAIROS_APIFY no .env). Por enquanto: só YouTube.')
+  else {
+    // Cache longo: o crédito grátis do Apify é mensal.
+    if (platforms.includes('tiktok'))
+      jobs.push(
+        cached(`tt|${tags.join(',')}`, 12 * 3_600_000, () => tiktok(tags, 20)).catch((e) => {
+          errors.push(`TikTok: ${(e as Error).message}`)
+          return []
+        })
+      )
+    if (platforms.includes('instagram'))
+      jobs.push(
+        cached(`ig|${tags.join(',')}`, 12 * 3_600_000, () => instagram(tags, 20)).catch((e) => {
+          errors.push(`Instagram: ${(e as Error).message}`)
+          return []
+        })
+      )
+  }
   const seen = new Set<string>()
-  const videos = all
+  const items = (await Promise.all(jobs))
     .flat()
-    .filter((v) => !seen.has(v.id) && seen.add(v.id))
+    .filter((i) => i.ageDays <= d + 1 && !seen.has(i.id) && seen.add(i.id))
     .sort((a, b) => b.views - a.views)
-  return { videos, errors }
+  return { items, errors, notes, days: d, platforms }
+}
+
+export interface Filters {
+  format?: 'todos' | Format
+  lang?: 'todos' | 'pt'
+  minViews?: number
+  exclude?: string
+  sort?: 'views' | 'velocidade' | 'engajamento'
+  platforms?: Platform[]
+}
+
+export function applyFilters(items: Item[], f: Filters): Item[] {
+  const words = String(f.exclude ?? '')
+    .toLowerCase()
+    .split(',')
+    .map((w) => w.trim())
+    .filter(Boolean)
+  const list = items.filter(
+    (i) =>
+      (!f.platforms?.length || f.platforms.includes(i.platform)) &&
+      (!f.format || f.format === 'todos' || i.format === f.format) &&
+      (!f.lang || f.lang === 'todos' || i.lang !== 'en') &&
+      i.views >= (f.minViews ?? 0) &&
+      !words.some((w) => `${i.title} ${i.author}`.toLowerCase().includes(w))
+  )
+  const key = f.sort === 'velocidade' ? perDay : f.sort === 'engajamento' ? engagement : (i: Item) => i.views
+  return list.sort((a, b) => key(b) - key(a))
 }
 
 // ---------------------------------------------------------------------------
 // Análise e ideias (Groq)
 // ---------------------------------------------------------------------------
 
-export const fmtViews = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.', ',')} mi` : n >= 1e3 ? `${Math.round(n / 1e3)} mil` : String(n))
+const PLATFORM_NAME: Record<Platform, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram' }
 
-export async function analyze(videos: TrendVideo[], about: string, focus = ''): Promise<{ formats: Format[]; ideas: IdeaC[]; summary: string }> {
-  if (!videos.length) return { formats: [], ideas: [], summary: 'Sem vídeos para analisar.' }
-  const sample = videos.slice(0, 45).map((v) => `- [${v.short ? 'SHORT' : `vídeo ${Math.round(v.seconds / 60)}min`}] ${fmtViews(v.views)} views, ${v.ageDays}d, tema "${v.topic}": ${v.title}${v.channel ? ` (${v.channel})` : ''}`)
+export interface Analysis {
+  summary: string
+  formats: FormatInsight[]
+  best: IdeaC | null
+  ideas: IdeaC[]
+}
+
+export async function analyze(items: Item[], about: string, focus = ''): Promise<Analysis> {
+  if (!items.length) return { summary: 'Sem conteúdo para analisar com esses filtros.', formats: [], best: null, ideas: [] }
+  const sample = items.slice(0, 45).map((i) => {
+    const eng = engagement(i)
+    return `- [${PLATFORM_NAME[i.platform]} ${i.format === 'curto' ? 'curto' : i.format === 'foto' ? 'foto/carrossel' : `vídeo ${Math.round(i.seconds / 60)}min`}] ${fmtViews(i.views)} views (${fmtViews(perDay(i))}/dia${eng ? `, engajamento ${(eng * 100).toFixed(1)}%` : ''}), ${i.ageDays === 999 ? '?' : `${i.ageDays}d`}, "${i.topic}": ${i.title.replace(/\s+/g, ' ').slice(0, 140)}`
+  })
   const res = await chat(
     [
       {
         role: 'system',
-        content: `Você é um estrategista de conteúdo para criadores brasileiros. Analise os vídeos mais vistos do período e responda SÓ com um JSON neste formato:
-{"resumo": "2 frases sobre o que está funcionando", "formatos": [{"nome": "nome curto do formato (ex.: cookup do zero, sample flip, antes e depois da mix)", "porque": "por que dá views, 1 frase", "exemplos": ["título 1", "título 2"], "media_views": número}], "ideias": [{"tipo": "reels" | "short" | "video" | "post" | "carrossel", "titulo": "título/tema", "gancho": "o que falar/mostrar nos 3 primeiros segundos", "roteiro": ["passo 1", "passo 2", "passo 3"], "legenda": "legenda curta com 3 a 6 hashtags", "plataforma": "Instagram, TikTok, YouTube…", "baseado_em": "qual formato inspirou"}]}
-De 4 a 6 formatos (do que mais dá views para o que menos) e 6 ideias. As ideias têm que ser feitas PARA esta pessoa, com o que ela tem e faz, realistas de gravar com celular e o PC. Nada de copiar vídeo de ninguém: inspire-se no formato.`
+        content: `Você é um estrategista de conteúdo para criadores brasileiros. Recebe os conteúdos que mais deram resultado no período (com views, views por dia e engajamento) e responde SÓ com um JSON:
+{"resumo": "2 ou 3 frases sobre o que está funcionando e onde",
+ "formatos": [{"nome": "formato curto (ex.: cookup do zero, sample flip, antes e depois da mix)", "porque": "por que dá resultado, 1 frase", "exemplos": ["título 1", "título 2"], "media_views": número, "plataformas": "onde funciona mais"}],
+ "melhor": {"tipo": "reels|short|tiktok|video|post|carrossel", "titulo": "...", "porque": "por que ESTA é a melhor aposta para esta pessoa agora, citando os números", "gancho": "o que mostrar/falar nos 3 primeiros segundos", "roteiro": ["passo 1", "passo 2", "..."], "legenda": "legenda curta com 3 a 6 hashtags", "plataforma": "onde postar primeiro e onde repostar"},
+ "ideias": [{"tipo": "...", "titulo": "...", "gancho": "...", "roteiro": ["..."], "legenda": "...", "plataforma": "...", "baseado_em": "qual formato inspirou"}]}
+De 4 a 6 formatos (do melhor para o pior) e 5 ideias além da melhor. Dê mais peso a views por dia e engajamento do que a views totais (vídeo velho com muita view nem sempre é tendência). Tudo PARA esta pessoa, com o que ela tem e faz, realista de gravar com celular e PC. Nada de copiar vídeo de ninguém: use o formato como inspiração.`
       },
       {
         role: 'user',
-        content: `Sobre mim: ${about.trim() || 'criador de conteúdo de música (produção de beats).'}\n${focus ? `Quero focar em: ${focus}\n` : ''}\nMais vistos do período:\n${sample.join('\n')}`
+        content: `Sobre mim: ${about.trim() || 'criador de conteúdo de música (produção de beats).'}\n${focus ? `Quero focar em: ${focus}\n` : ''}\nMelhores do período:\n${sample.join('\n')}`
       }
     ],
     [],
@@ -316,22 +534,28 @@ De 4 a 6 formatos (do que mais dá views para o que menos) e 6 ideias. As ideias
   try {
     j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
   } catch {
-    return { formats: [], ideas: [], summary: raw.slice(0, 600) }
+    return { summary: raw.slice(0, 600), formats: [], best: null, ideas: [] }
   }
-  const formats: Format[] = (j.formatos ?? []).slice(0, 6).map((f: any) => ({
-    name: String(f.nome ?? ''),
-    why: String(f.porque ?? ''),
-    examples: (f.exemplos ?? []).slice(0, 3).map(String),
-    avgViews: Number(f.media_views) || 0
-  }))
-  const ideas: IdeaC[] = (j.ideias ?? []).slice(0, 8).map((i: any) => ({
-    kind: String(i.tipo ?? 'reels'),
-    title: String(i.titulo ?? '').slice(0, 120),
-    hook: String(i.gancho ?? '').slice(0, 300),
-    script: (Array.isArray(i.roteiro) ? i.roteiro : []).slice(0, 8).map((x: any) => String(x).slice(0, 200)),
-    caption: String(i.legenda ?? '').slice(0, 600),
-    platform: String(i.plataforma ?? '').slice(0, 60),
-    basedOn: String(i.baseado_em ?? '').slice(0, 80)
-  }))
-  return { formats, ideas, summary: String(j.resumo ?? '') }
+  const idea = (i: any): IdeaC => ({
+    kind: String(i?.tipo ?? 'reels'),
+    title: String(i?.titulo ?? '').slice(0, 120),
+    hook: String(i?.gancho ?? '').slice(0, 300),
+    script: (Array.isArray(i?.roteiro) ? i.roteiro : []).slice(0, 8).map((x: any) => String(x).slice(0, 200)),
+    caption: String(i?.legenda ?? '').slice(0, 600),
+    platform: String(i?.plataforma ?? '').slice(0, 80),
+    basedOn: String(i?.baseado_em ?? '').slice(0, 80),
+    why: i?.porque ? String(i.porque).slice(0, 400) : undefined
+  })
+  return {
+    summary: String(j.resumo ?? ''),
+    formats: (j.formatos ?? []).slice(0, 6).map((f: any) => ({
+      name: String(f.nome ?? ''),
+      why: String(f.porque ?? ''),
+      examples: (f.exemplos ?? []).slice(0, 3).map(String),
+      avgViews: Number(f.media_views) || 0,
+      platforms: String(f.plataformas ?? '')
+    })),
+    best: j.melhor?.titulo ? idea(j.melhor) : null,
+    ideas: (j.ideias ?? []).slice(0, 8).map(idea).filter((i: IdeaC) => i.title)
+  }
 }

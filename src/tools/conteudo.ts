@@ -1,41 +1,50 @@
-// "O que está dando view no meu nicho?", "me dá ideias de reels", "muda meus temas".
+// "O que está dando view no meu nicho?", "me dá a melhor ideia de reels", "muda meus temas".
 
-import { analyze, fmtViews, loadContent, setTopics, trends } from '../trends.ts'
+import { analyze, applyFilters, fetchContent, fmtViews, loadContent, perDay, setTopics, type Platform } from '../trends.ts'
 import { emitUi } from '../ui.ts'
 import { choice, text, tool } from './tool.ts'
 
+const NAMES: Record<Platform, string> = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram' }
+
 export const conteudo = tool(
   'conteudo',
-  'Conteúdo para as redes do usuário: os vídeos e Shorts mais vistos dos temas do trabalho dele nos últimos 7 ou 30 dias (YouTube), os formatos que mais dão visualização e ideias de reels, shorts, posts e carrosséis feitas para ele (com gancho, roteiro e legenda). Também troca os temas acompanhados e o "sobre você".',
+  'Conteúdo para as redes do usuário: o que mais deu visualização nos temas dele (YouTube; TikTok e Instagram se o Apify estiver configurado), com filtros de período, formato e idioma; os formatos que mais funcionam; a MELHOR opção de conteúdo para ele fazer agora e outras ideias de reels, shorts, TikTok, posts e carrosséis (com gancho, roteiro e legenda). Também troca temas, hashtags e o "sobre você".',
   {
-    acao: choice('tendencias = o que está bombando + ideias; temas = ver/trocar os temas', ['tendencias', 'temas']),
-    temas: text('Opcional: temas separados por vírgula (ex.: "beat boombap, g-funk, produção musical ableton"). Em "tendencias" vale só para esta busca; em "temas" salva.'),
-    dias: choice('Período', ['7', '30']),
-    foco: text('Opcional: o que quer priorizar nas ideias (ex.: "reels pra vender beats", "conteúdo pro canal de cortes")'),
-    sobre: text('temas: opcional, quem é o usuário e o que faz, para as ideias saírem sob medida')
+    acao: choice('tendencias = analisar e sugerir; temas = ver/trocar temas, hashtags e "sobre você"', ['tendencias', 'temas']),
+    temas: text('temas: separados por vírgula (ex.: "beat boombap, g-funk beat, produção musical ableton")'),
+    hashtags: text('temas: hashtags para TikTok/Instagram, separadas por vírgula (sem #)'),
+    sobre: text('temas: quem é o usuário e o que faz'),
+    dias: choice('Período', ['1', '7', '30', '90']),
+    formato: choice('Formato', ['todos', 'curto', 'longo', 'foto']),
+    plataformas: text('Opcional: youtube, tiktok, instagram (vírgula). Padrão: todas que estiverem disponíveis.'),
+    foco: text('Opcional: o que priorizar nas ideias (ex.: "vender beats", "crescer o canal de cortes")')
   },
   ['acao'],
-  async ({ acao, temas, dias, foco, sobre }) => {
-    const given = String(temas ?? '').split(',').map((t) => t.trim()).filter(Boolean)
-    if (acao === 'temas') {
-      const s = given.length || sobre ? setTopics(given.length ? given : loadContent().topics, sobre ? String(sobre) : undefined) : loadContent()
+  async (a) => {
+    const list = (v: unknown) => String(v ?? '').split(',').map((t) => t.trim()).filter(Boolean)
+    if (a.acao === 'temas') {
+      const s = setTopics(list(a.temas), a.sobre ? String(a.sobre) : undefined, a.hashtags ? list(a.hashtags) : undefined)
       emitUi({ tab: 'conteudo' })
-      return `Temas acompanhados: ${s.topics.join(', ')}.${s.about ? ` Sobre você: ${s.about}` : ' (Dica: conte quem você é e o que faz, para as ideias saírem sob medida.)'}`
+      return `Temas: ${s.topics.join(', ')}. Hashtags: ${s.hashtags.length ? s.hashtags.map((h) => `#${h}`).join(' ') : '(automáticas pelos temas)'}.${s.about ? ` Sobre você: ${s.about}` : ' (Dica: conte quem você é e o que faz, para as ideias saírem sob medida.)'}`
     }
-    const store = loadContent()
-    const topics = given.length ? given : store.topics
-    const d = dias === '7' ? 7 : 30
-    const { videos, errors } = await trends(topics, d)
-    if (!videos.length) return `Não consegui os números do YouTube agora${errors.length ? ` (${errors[0]})` : ''}.`
-    const a = await analyze(videos, store.about, String(foco ?? ''))
-    emitUi({ tab: 'conteudo', result: { videos: videos.slice(0, 40), errors, ...a, days: d } })
+    const platforms = (list(a.plataformas).map((p) => p.toLowerCase()).filter((p) => p in NAMES) as Platform[]) || []
+    const r = await fetchContent(Number(a.dias) || 30, platforms.length ? platforms : ['youtube', 'tiktok', 'instagram'])
+    const items = applyFilters(r.items, { format: (a.formato as 'todos') || 'todos', lang: 'pt', sort: 'velocidade' })
+    if (!items.length) return `Não achei conteúdo com esses filtros${r.errors.length ? ` (${r.errors[0]})` : ''}.${r.notes.length ? ` ${r.notes[0]}` : ''}`
+    const an = await analyze(items, loadContent().about, String(a.foco ?? ''))
+    emitUi({ tab: 'conteudo', result: { ...r, items: r.items.slice(0, 200) }, analysis: an })
+    const byPlatform = Object.entries(NAMES)
+      .map(([p, n]) => [n, items.filter((i) => i.platform === p).length] as const)
+      .filter(([, c]) => c)
+      .map(([n, c]) => `${n} ${c}`)
+      .join(', ')
     return [
-      `Mais vistos dos últimos ${d} dias em: ${topics.join(', ')}.`,
-      `Top: ${videos.slice(0, 5).map((v) => `"${v.title}" (${fmtViews(v.views)}${v.short ? ', short' : ''})`).join('; ')}.`,
-      a.summary,
-      a.formats.length ? `Formatos que mais dão views: ${a.formats.map((f) => `${f.name} (${f.why})`).join('; ')}.` : '',
-      a.ideas.length ? `Ideias: ${a.ideas.map((i) => `${i.kind}: ${i.title} — gancho: ${i.hook}`).join(' | ')}` : '',
-      'Está tudo na aba Conteúdo (com roteiro e legenda de cada ideia). Responda com um resumo curto.'
+      `Analisei ${items.length} conteúdos dos últimos ${r.days} dias (${byPlatform}).${r.notes.length ? ` ${r.notes.join(' ')}` : ''}`,
+      `Crescendo mais rápido: ${items.slice(0, 4).map((i) => `"${i.title.slice(0, 70)}" (${NAMES[i.platform]}, ${fmtViews(perDay(i))}/dia)`).join('; ')}.`,
+      an.summary,
+      an.best ? `MELHOR OPÇÃO: ${an.best.kind} "${an.best.title}" — ${an.best.why ?? ''} Gancho: ${an.best.hook}` : '',
+      an.formats.length ? `Formatos: ${an.formats.map((f) => f.name).join(', ')}.` : '',
+      'Roteiro, legenda e as outras ideias estão na aba Conteúdo. Responda curto, destacando a melhor opção.'
     ]
       .filter(Boolean)
       .join('\n')
