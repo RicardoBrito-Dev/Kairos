@@ -13,6 +13,8 @@ import { Agent } from './agent.ts'
 import { loadFacts, loadHistory } from './memory.ts'
 import { isWindows, openUrl } from './os.ts'
 import { spawn } from 'node:child_process'
+import { setUiSink } from './ui.ts'
+import { earthquakes, geocode, iss, nasaEvents, planes } from './geo.ts'
 
 const PORT = Number(process.env.KAIROS_PORT) || 3737
 const TOKEN = randomBytes(24).toString('hex')
@@ -47,6 +49,28 @@ const agent = new Agent({
     }),
   onLearn: (facts) => broadcast({ type: 'learn', facts })
 })
+
+// Ferramentas que mexem na tela (ex.: globo) mandam eventos para a página.
+setUiSink((event) => broadcast(event))
+
+/** Dados ao vivo para a aba Globo (a página pede pelo servidor: sem problemas de CORS). */
+async function geoRoute(url: URL): Promise<unknown> {
+  const layer = url.pathname.split('/').pop()
+  if (layer === 'terremotos') return earthquakes()
+  if (layer === 'iss') return iss()
+  if (layer === 'eventos_nasa') return nasaEvents()
+  if (layer === 'avioes') {
+    const lat = Number(url.searchParams.get('lat'))
+    const lng = Number(url.searchParams.get('lng'))
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('faltou lat/lng')
+    return planes(lat, lng, Number(url.searchParams.get('raio')) || 150)
+  }
+  if (layer === 'cidade') {
+    const city = process.env.KAIROS_CITY?.trim()
+    return city ? geocode(city) : null
+  }
+  throw new Error('camada desconhecida')
+}
 
 // ---------------------------------------------------------------------------
 // Rotas
@@ -114,6 +138,13 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { history: loadHistory().slice(-60), facts: loadFacts(), busy })
     }
     if (req.method === 'POST' && url.pathname === '/api/ask') return await ask(req, res)
+    if (req.method === 'GET' && url.pathname.startsWith('/api/geo/')) {
+      try {
+        return json(res, 200, await geoRoute(url))
+      } catch (e) {
+        return json(res, 502, { error: (e as Error).message })
+      }
+    }
     if (req.method === 'POST' && url.pathname === '/api/confirm') {
       const { id, approved } = await readBody(req)
       const resolve = pendingConfirms.get(String(id))

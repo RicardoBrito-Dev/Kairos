@@ -40,6 +40,17 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 - painel "O que sei sobre você" e aviso quando ele aprende algo sozinho;
 - botão "Nova conversa".
 
+**Abas, etapa 1: Globo.** Globo 3D com dados ao vivo, grátis e sem chave:
+
+| Camada | Fonte | Peça ao Kairos |
+|---|---|---|
+| Terremotos (24 h) | USGS | "mostra o maior terremoto de hoje", "teve terremoto no Japão?" |
+| Estação Espacial | wheretheiss.at | "onde está a ISS agora?" |
+| Eventos naturais | NASA EONET | "tem queimada no Brasil?", "algum vulcão ativo?" |
+| Aviões | adsb.lol | "quais aviões estão passando aqui perto?" |
+
+Funciona por clique (camadas à esquerda, lista à direita, clique para voar até o ponto) e por comando: o Kairos abre a aba e leva a câmera até o lugar. O globo usa a biblioteca globe.gl, carregada da internet; sem internet, as listas continuam funcionando. Para os aviões, ponha sua cidade em `KAIROS_CITY` no `.env`.
+
 A página só aceita conexões do próprio PC e usa um token aleatório a cada vez que abre, então outros sites não conseguem mandar comandos para o Kairos.
 
 As marcadas com ⚠ perguntam **"Posso? (s/n)"** antes de executar. As notas ficam em `Documentos\Kairos\Notas`, em arquivos `.md`.
@@ -90,7 +101,9 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 |---|---|
 | `src/index.ts` | Terminal: lê o que você digita e mostra a resposta |
 | `src/server.ts` | Interface: servidor local que liga a página ao agente |
-| `src/web/` | A página (HTML, CSS e a esfera em JavaScript) |
+| `src/web/` | A página (HTML, CSS, a esfera e o globo em JavaScript) |
+| `src/geo.ts` | Dados ao vivo do globo (USGS, ISS, NASA, aviões) |
+| `src/ui.ts` | Ponte para as ferramentas mexerem na tela |
 | `src/agent.ts` | O loop: pergunta à IA, executa ferramentas, repete (até 6 voltas) |
 | `src/groq.ts` | Cliente da API do Groq e os tipos das mensagens |
 | `src/memory.ts` | Histórico e fatos salvos em disco, e o aprendizado automático |
@@ -110,4 +123,5 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 3. ~~Memória~~ (feito)
 4. Voz: ouvir (Whisper no Groq) e falar
 5. ~~Interface~~ (feito; Electron com bandeja e atalho global fica para depois)
-6. Ferramentas do dia a dia: produção musical, negócios e canal de games
+6. Abas: ~~Globo~~ (feito) · Painel do dia e Notas · Câmeras ao vivo · Dia a dia (música, Xeque Mate, canal)
+7. Voz e Electron (bandeja e atalho global)

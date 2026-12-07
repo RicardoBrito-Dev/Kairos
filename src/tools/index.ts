@@ -8,11 +8,13 @@ import { lerPagina } from './pagina.ts'
 import { abrirAplicativo } from './apps.ts'
 import { anotar, buscarNotas } from './notas.ts'
 import { esquecer, lembrar, oQueSei } from './memoria.ts'
+import { globo } from './globo.ts'
 import { energia, executarPowershell, statusDoPc } from './sistema.ts'
 
 export const TOOLS: Tool[] = [
   dataEHora,
   previsaoDoTempo,
+  globo,
   pesquisarWeb,
   lerPagina,
   abrirSite,

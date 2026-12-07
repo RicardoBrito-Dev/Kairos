@@ -38,16 +38,53 @@
         </footer>
       </aside>
 
-      <section class="chat">
-        <div class="messages" id="messages">
-          <div class="welcome" id="welcome">
-            <h2>E aí, no que eu ajudo?</h2>
-            <div class="chips">
-              <button class="chip" data-say="Como está o tempo hoje?">Como está o tempo hoje?</button>
-              <button class="chip" data-say="Abre o Ableton">Abre o Ableton</button>
-              <button class="chip" data-say="O que eu anotei sobre beats?">O que eu anotei sobre beats?</button>
-              <button class="chip" data-say="Como está o PC?">Como está o PC?</button>
+      <section class="main">
+        <nav class="tabs" id="tabs" role="tablist">
+          <button class="tab active" data-tab="conversa" role="tab">Conversa</button>
+          <button class="tab" data-tab="globo" role="tab">Globo</button>
+          <button class="tab soon" data-tab="painel" role="tab" title="Em breve">Painel</button>
+          <button class="tab soon" data-tab="cameras" role="tab" title="Em breve">Câmeras</button>
+          <button class="tab soon" data-tab="notas" role="tab" title="Em breve">Notas</button>
+          <button class="tab soon" data-tab="dia" role="tab" title="Em breve">Dia a dia</button>
+        </nav>
+
+        <div class="view active" data-view="conversa">
+          <div class="messages" id="messages">
+            <div class="welcome" id="welcome">
+              <h2>E aí, no que eu ajudo?</h2>
+              <div class="chips">
+                <button class="chip" data-say="Como está o tempo hoje?">Como está o tempo hoje?</button>
+                <button class="chip" data-say="Mostra os terremotos de hoje">Mostra os terremotos de hoje</button>
+                <button class="chip" data-say="Onde está a Estação Espacial agora?">Onde está a ISS agora?</button>
+                <button class="chip" data-say="Abre o Ableton">Abre o Ableton</button>
+              </div>
             </div>
+          </div>
+        </div>
+
+        <div class="view" data-view="globo">
+          <div class="globe" id="globe"></div>
+          <div class="globe-msg" id="globe-msg">Carregando o globo…</div>
+          <div class="globe-panel layers" id="layers">
+            <h3>Camadas</h3>
+            <label><input type="checkbox" data-layer="terremotos" checked /> <span class="dot quake"></span> Terremotos <em data-count="terremotos"></em></label>
+            <label><input type="checkbox" data-layer="iss" checked /> <span class="dot iss"></span> Estação Espacial <em data-count="iss"></em></label>
+            <label><input type="checkbox" data-layer="eventos_nasa" /> <span class="dot eonet"></span> Eventos da NASA <em data-count="eventos_nasa"></em></label>
+            <label><input type="checkbox" data-layer="avioes" /> <span class="dot plane"></span> Aviões <em data-count="avioes"></em></label>
+            <p class="layers-hint" id="planes-hint">Aviões num raio de 150 km da sua cidade (KAIROS_CITY) ou do centro do globo.</p>
+          </div>
+          <div class="globe-panel info" id="info">
+            <div id="info-detail"></div>
+            <h3 id="info-title">Últimos terremotos</h3>
+            <ul id="info-list"></ul>
+          </div>
+          <div class="last-reply" id="last-reply-globo"></div>
+        </div>
+
+        <div class="view" data-view="soon">
+          <div class="soon-box">
+            <h2 id="soon-title">Em breve</h2>
+            <p>Essa aba chega nas próximas etapas.</p>
           </div>
         </div>
 
@@ -62,5 +99,6 @@
 
     <div class="toast" id="toast" role="status"></div>
     <script src="app.js"></script>
+    <script src="globe.js"></script>
   </body>
 </html>

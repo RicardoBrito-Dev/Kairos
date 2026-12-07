@@ -6,13 +6,18 @@ const messages = $('messages')
 const input = $('input')
 const sendButton = $('send')
 
-const api = (path, options = {}) =>
-  fetch(path, { ...options, headers: { 'Content-Type': 'application/json', 'X-Kairos-Token': TOKEN, ...options.headers } })
+/** O globo (globe.js) usa a mesma chamada, com o token. */
+window.KairosApi = (path, options = {}) => api(path, options)
+
+function api(path, options = {}) {
+  return fetch(path, { ...options, headers: { 'Content-Type': 'application/json', 'X-Kairos-Token': TOKEN, ...options.headers } })
+}
 
 /** Nome amigável de cada ferramenta, para os passos na tela. */
 const STEP_LABELS = {
   data_e_hora: 'Vendo a hora',
   previsao_do_tempo: 'Consultando o clima',
+  globo: 'Olhando o globo',
   pesquisar_web: 'Pesquisando na web',
   ler_pagina: 'Lendo a página',
   abrir_site: 'Abrindo o site',
@@ -29,7 +34,7 @@ const STEP_LABELS = {
 
 function stepLabel(tool, args) {
   const label = STEP_LABELS[tool] ?? tool
-  const detail = args.consulta ?? args.cidade ?? args.nome ?? args.titulo ?? args.url ?? args.fato ?? args.assunto ?? args.acao ?? ''
+  const detail = (args.acao && args.alvo ? `${args.acao}: ${args.alvo}` : null) ?? args.consulta ?? args.cidade ?? args.nome ?? args.titulo ?? args.url ?? args.fato ?? args.assunto ?? args.acao ?? args.alvo ?? ''
   return detail ? `${label}: ${detail}` : label
 }
 
@@ -131,6 +136,7 @@ let busy = false
 
 async function send(text) {
   if (busy || !text.trim()) return
+  $('last-reply-globo').textContent = ''
   busy = true
   sendButton.disabled = true
   addUser(text)
@@ -172,6 +178,8 @@ function handle(event, bubble) {
   else if (event.type === 'answer') {
     setState('speaking', 'Respondendo')
     bubble.finish(event.text)
+    // Fora da aba Conversa, a resposta aparece num cartão por cima da aba.
+    $('last-reply-globo').textContent = event.text
   } else if (event.type === 'error') bubble.finish(event.message, true)
 }
 
@@ -203,6 +211,24 @@ $('clear').onclick = async () => {
   const res = await api('/api/clear', { method: 'POST' })
   if (res.ok) location.reload()
 }
+
+// ---------------------------------------------------------------------------
+// Abas
+// ---------------------------------------------------------------------------
+
+const SOON = { painel: 'Painel do dia', cameras: 'Câmeras ao vivo', notas: 'Notas', dia: 'Dia a dia' }
+
+function openTab(name) {
+  document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name))
+  const viewName = SOON[name] ? 'soon' : name
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.dataset.view === viewName))
+  if (SOON[name]) $('soon-title').textContent = SOON[name]
+  if (name === 'globo') window.KairosGlobe?.activate()
+  else window.KairosGlobe?.deactivate()
+  if (name === 'conversa') scrollDown()
+}
+
+document.querySelectorAll('.tab').forEach((t) => (t.onclick = () => openTab(t.dataset.tab)))
 
 // ---------------------------------------------------------------------------
 // Memória e estado
@@ -255,7 +281,11 @@ function toast(text) {
 const events = new EventSource(`/api/events?token=${TOKEN}`)
 events.onmessage = (e) => {
   const event = JSON.parse(e.data)
-  if (event.type === 'learn') {
+  if (event.type === 'ui') {
+    // Uma ferramenta pediu para mostrar algo (ex.: globo nos terremotos).
+    openTab(event.tab)
+    if (event.tab === 'globo') window.KairosGlobe?.handle(event)
+  } else if (event.type === 'learn') {
     toast(`🧠 Aprendi: ${event.facts.join('; ')}`)
     refreshFacts(event.facts)
   }

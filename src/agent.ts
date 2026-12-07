@@ -32,6 +32,7 @@ function systemPrompt(): string {
     'Ações arriscadas (desligar, reiniciar, comandos do PowerShell) pedem confirmação ao usuário automaticamente: só chame a ferramenta, não pergunte antes.',
     'Se o usuário recusar uma ação, não tente de novo de outro jeito.',
     'Para informação da internet: pesquisar_web e, se faltar o detalhe, ler_pagina num dos links. Se mesmo assim não achar, diga que não encontrou; nunca invente arquivos, caminhos ou comandos.',
+    'Terremotos, Estação Espacial (ISS), queimadas/tempestades/vulcões (eventos da NASA), aviões no céu ou "mostra tal lugar no globo": use globo, nunca pesquisar_web.',
     `As notas ficam em ${notesDir()}.`,
     city ? `A cidade padrão do usuário é ${city}.` : '',
     'Quando o usuário pedir para lembrar algo, use lembrar; para esquecer, esquecer; "o que você sabe de mim", o_que_sei.',
