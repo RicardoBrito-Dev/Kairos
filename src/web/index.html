@@ -379,6 +379,12 @@
                 </div>
                 <form class="remote-form" id="tvlg-yt"><input id="tvlg-yt-q" type="text" placeholder="Tocar no YouTube da TV…" /><button class="ghost small-btn" type="submit">▶ Tocar</button></form>
                 <form class="remote-form" id="tvlg-msg"><input id="tvlg-msg-q" type="text" maxlength="200" placeholder="Mandar mensagem na tela da TV…" /><button class="ghost small-btn" type="submit">Enviar</button></form>
+                <details class="tvapp" id="tvapp">
+                  <summary>📲 App do Kairos na TV</summary>
+                  <p class="muted small" id="tvapp-status">Instala o Kairos como app na TV, pelo Modo Desenvolvedor da LG (sem root). Na TV: abra o app <b>Developer Mode</b>, ligue <b>Dev Mode Status</b> e <b>Key Server</b>, e copie a <b>Passphrase</b> aqui.</p>
+                  <form class="remote-form" id="tvapp-form"><input id="tvapp-senha" type="text" maxlength="12" autocomplete="off" placeholder="Passphrase da TV (só na 1ª vez)" /><button class="ghost small-btn" type="submit" id="tvapp-go">Instalar na TV</button></form>
+                  <p class="muted small">Sem o ssh do Windows? <a href="#" id="tvapp-ipk">Baixar o .ipk</a> e instalar pelo webOS Dev Manager.</p>
+                </details>
               </section>
               <section class="card sleep" id="card-sleep">
                 <div class="card-top"><h3>🌙 Timer de dormir</h3><button class="ghost small-btn" id="sleep-cancel" type="button" hidden>Cancelar</button></div>

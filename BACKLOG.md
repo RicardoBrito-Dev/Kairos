@@ -34,7 +34,8 @@ Ideias combinadas para depois. Marcar `[x]` ao terminar.
 
 ## App do Kairos para a TV LG (webOS)
 
-- [ ] Versão do Kairos como app na TV: a interface já é web (HTML/JS), dá para empacotar como app webOS (ares-cli) apontando para o servidor do Kairos (PC ou celular-servidor).
+- [x] Versão do Kairos como app na TV (v0.26.0): `.ipk` montado pelo próprio Kairos e instalado pelo Modo Desenvolvedor, abrindo o Kairos do PC já conectado.
+- [ ] Apontar o app da TV para o celular-servidor (quando existir), para funcionar com o PC desligado.
 - [ ] Tela pensada para o controle remoto (navegação por setas, botões grandes): TV ao vivo, meus filmes/torrent, rádio, câmeras, globo, resumo do dia e lembretes na tela.
 - [ ] Pareamento como o do celular (QR/código) e falar com o Kairos pelo microfone do controle (Magic Remote), quando a parte de voz estiver pronta.
 - [ ] Instalação: modo desenvolvedor da LG (a sessão expira e precisa ser renovada de tempos em tempos) ou Homebrew Channel.

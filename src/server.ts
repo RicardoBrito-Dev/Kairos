@@ -17,6 +17,7 @@ import { tvLg } from './tools/tvlg.ts'
 import { addPackage, apiKey as trackKey, listPackages, refreshPackages, removePackages, startPackages, STATUS_PT, trackUrl } from './packages.ts'
 import { blockInfo, cachedScan, deviceLabel, scanNetwork, setNickname, wakeDevice } from './network.ts'
 import { savedTv } from './lgtv.ts'
+import * as tvApp from './tvapp.ts'
 import { addReminder, briefing, briefingTime, listReminders, parseWhen, removeReminders, setBriefingTime, snooze, startReminders, type Repeat } from './reminders.ts'
 import { cableInfo, cables, launches, satellites, searchPlaces, storms } from './space.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -28,7 +29,7 @@ import { Agent } from './agent.ts'
 import { loadFacts, loadHistory } from './memory.ts'
 import { isWindows, openUrl } from './os.ts'
 import { spawn } from 'node:child_process'
-import { setUiSink } from './ui.ts'
+import { emitUi, setUiSink } from './ui.ts'
 import { news, quotes, weather } from './painel.ts'
 import { pcDetails } from './pc.ts'
 import { addUserCamera, allCameras, removeUserCamera } from './cameras.ts'
@@ -38,7 +39,7 @@ import { clickRadio, radioById, radiosCompact, searchRadios } from './radios.ts'
 import { CATEGORIES, GENRES, channelById, channelCountries, channelsStatus, fetchForProxy, proxyAllowed, rewritePlaylist, searchChannels, searchMovies } from './tv.ts'
 import { Readable } from 'node:stream'
 import { addFavorite, listFavorites, removeFavorite, type FavKind } from './favorites.ts'
-import { LAN_PORT, currentCode, devices, disconnectAll, isPaired, lanAddresses, notPairedPage, pair } from './mobile.ts'
+import { LAN_PORT, currentCode, devices, disconnectAll, isPaired, lanAddresses, notPairedPage, pair, pairTrusted } from './mobile.ts'
 import type { Server } from 'node:http'
 import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
 import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
@@ -128,6 +129,23 @@ async function casaRoute(req: IncomingMessage, res: ServerResponse, url: URL): P
     const { acao, valor } = await readBody(req)
     // Ações do controle remoto: as mesmas da ferramenta (desligar não pede confirmação: é a TV).
     return json(res, 200, { text: await tvLg.run({ acao: String(acao ?? ''), valor: String(valor ?? '') }) })
+  }
+  // App do Kairos na TV LG (pelo Modo Desenvolvedor).
+  if (path === 'tvapp' && req.method === 'GET') {
+    const s = tvApp.tvAppState()
+    return json(res, 200, { installed: s.installed ?? 0, tvIp: savedTv().ip ?? '', lan: Boolean(lanServer), urls: tvApp.tvAppUrls().map((u) => u.base) })
+  }
+  if (path === 'tvapp' && req.method === 'POST') {
+    const { senha } = await readBody(req)
+    // A TV entra pelo endereço de rede (o mesmo do celular): liga ele junto.
+    await startLan()
+    const r = await tvApp.installTvApp(savedTv().ip ?? '', String(senha ?? ''), (step) => emitUi({ tab: '', tvapp: step }))
+    return json(res, 200, r)
+  }
+  if (path === 'tvapp/ipk' && req.method === 'GET') {
+    tvApp.buildIpk()
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="kairos-tv.ipk"' })
+    return void res.end(readFileSync(tvApp.ipkFile()))
   }
   if (path === 'encomendas') {
     if (req.method === 'GET') return json(res, 200, { key: Boolean(trackKey()), status: STATUS_PT, items: listPackages().map((p) => ({ ...p, url: trackUrl(p.code) })) })
@@ -416,7 +434,9 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
     if (lan) {
       // Pareamento pelo link do QR code: guarda a sessão no celular e entra.
       if (url.pathname === '/entrar') {
-        const cookie = pair(url.searchParams.get('c') ?? '', req)
+        // O app do Kairos na TV entra com a chave dele (fixa até "Desconectar celulares").
+        const tvKey = url.searchParams.get('tv') ?? ''
+        const cookie = tvKey ? (tvApp.isTvKey(tvKey) ? pairTrusted('TV LG') : null) : pair(url.searchParams.get('c') ?? '', req)
         if (!cookie) {
           res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' })
           return void res.end(notPairedPage.replace('ainda não está conectado', 'tentou um código de conexão vencido'))
@@ -440,7 +460,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
         return void res.end(notPairedPage)
       }
       // Ligar, desligar e parear celulares é só pelo PC.
-      if (url.pathname.startsWith('/api/celular') || url.pathname === '/api/sair') return json(res, 403, { error: 'só pelo PC' })
+      if (url.pathname.startsWith('/api/celular') || url.pathname.startsWith('/api/casa/tvapp') || url.pathname === '/api/sair')
+        return json(res, 403, { error: 'só pelo PC' })
     } else if (req.headers.host !== `127.0.0.1:${PORT}` && req.headers.host !== `localhost:${PORT}`) {
       // Só aceita o próprio endereço (evita sites que se passam por "localhost").
       return json(res, 403, { error: 'host recusado' })
@@ -766,13 +787,15 @@ async function mobileRoute(req: IncomingMessage, res: ServerResponse, url: URL):
   }
   if (req.method === 'POST' && url.pathname === '/api/celular/desconectar') {
     disconnectAll()
+    tvApp.rotateTvKey()
     return json(res, 200, mobileStatus())
   }
   json(res, 404, { error: 'rota desconhecida' })
 }
 
 // KAIROS_CELULAR=1 no .env: já abre com o modo celular ligado.
-if (process.env.KAIROS_CELULAR?.trim() === '1') void startLan()
+// Com o app da TV instalado, o endereço de rede também já abre ligado (senão a TV não entra).
+if (process.env.KAIROS_CELULAR?.trim() === '1' || tvApp.tvAppInstalled()) void startLan()
 
 // ---------------------------------------------------------------------------
 // Abrir a janela

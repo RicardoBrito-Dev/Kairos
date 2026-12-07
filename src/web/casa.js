@@ -237,11 +237,58 @@
     if (e.target === $('block-dialog')) $('block-dialog').hidden = true
   }
 
+  // -------------------------------------------------------------------------
+  // App do Kairos na TV (Modo Desenvolvedor)
+  // -------------------------------------------------------------------------
+
+  let installing = false
+  async function loadTvApp() {
+    try {
+      const s = await api('/api/casa/tvapp')
+      if (s.installed) {
+        $('tvapp-go').textContent = 'Atualizar app'
+        $('tvapp-status').textContent = `Instalado em ${new Date(s.installed).toLocaleDateString('pt-BR')}. Na TV, abra "Kairos" na lista de apps. Se o PC mudar de IP, clique em Atualizar.`
+      }
+    } catch {
+      /* no celular essa parte é só pelo PC */
+      $('tvapp').hidden = true
+    }
+  }
+  $('tvapp-form').onsubmit = async (e) => {
+    e.preventDefault()
+    if (installing) return
+    installing = true
+    $('tvapp-go').disabled = true
+    $('tvapp-status').textContent = 'Começando…'
+    try {
+      const r = await post('/api/casa/tvapp', { senha: $('tvapp-senha').value.trim() })
+      $('tvapp-status').textContent = r.text
+      if (r.ok) {
+        $('tvapp-senha').value = ''
+        loadTvApp()
+      }
+    } catch (err) {
+      $('tvapp-status').textContent = `Não deu: ${err.message}`
+    } finally {
+      installing = false
+      $('tvapp-go').disabled = false
+    }
+  }
+  $('tvapp-ipk').onclick = (e) => {
+    e.preventDefault()
+    window.open(`/api/casa/tvapp/ipk?token=${encodeURIComponent(document.querySelector('meta[name="kairos-token"]').content)}`)
+  }
+  const tvAppStep = (step) => {
+    if (installing) $('tvapp-status').textContent = step
+  }
+
   window.KairosCasa = {
+    tvAppStep,
     showTimer,
     activate() {
       api('/api/timer').then(showTimer).catch(() => {})
       loadTv(false)
+      loadTvApp()
       loadPackages()
       api('/api/casa/rede').then(renderNet).catch(() => {})
     },

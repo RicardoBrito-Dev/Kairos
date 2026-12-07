@@ -61,6 +61,15 @@ export function pair(code: string, req: IncomingMessage): string | null {
   return `${COOKIE}=${session.id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}`
 }
 
+/** Sessão para um aparelho que provou quem é de outro jeito (o app da TV, com a chave dele).
+ *  Troca a sessão antiga do mesmo aparelho, para não empurrar os celulares para fora. */
+export function pairTrusted(device: string): string {
+  const session: Session = { id: randomBytes(24).toString('hex'), at: Date.now(), device }
+  sessions = [...sessions.filter((s) => s.device !== device), session].slice(-10)
+  saveSessions(sessions)
+  return `${COOKIE}=${session.id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}`
+}
+
 /** O pedido vem de um celular pareado? */
 export function isPaired(req: IncomingMessage): boolean {
   const cookie = String(req.headers.cookie ?? '')

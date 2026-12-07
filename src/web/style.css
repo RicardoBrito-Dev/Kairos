@@ -828,6 +828,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .remote-apps { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .remote-apps button { flex: 1 1 auto; font-size: 12px; padding: 7px 10px; }
 .remote-form { display: flex; gap: 6px; margin-top: 8px; }
+.tvapp { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.tvapp summary { cursor: pointer; font-size: 13px; }
+.tvapp a { color: var(--accent, #38e1ff); }
 .remote-form input { flex: 1; min-width: 0; background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; }
 .pkg-list, .net-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
 .pkg-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }

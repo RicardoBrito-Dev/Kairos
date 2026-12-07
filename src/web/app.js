@@ -411,6 +411,7 @@ events.onmessage = (e) => {
     if (event.reminders) window.KairosReminders?.load()
     if (event.toast) toast(event.toast)
     if (event.packages) window.KairosCasa?.loadPackages()
+    if (event.tvapp) window.KairosCasa?.tvAppStep(event.tvapp)
     if (event.agenda) window.KairosAgenda?.load(event.agenda === 'focus')
     if ('timer' in event) window.KairosCasa?.showTimer(event.timer)
     if (event.routines) window.KairosReminders?.loadRoutines()
