@@ -598,6 +598,27 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dot.country { background: transparent; border: 1.5px solid #6ed2ff; }
 .dot.quake { background: #ff6a3d; box-shadow: 0 0 8px #ff6a3d; }
 .dot.iss { background: #ffffff; box-shadow: 0 0 8px #fff; }
+.dot.sat { background: #b9f3ff; box-shadow: 0 0 6px #b9f3ff; }
+.dot.storm { background: #6fa8ff; box-shadow: 0 0 8px #6fa8ff; }
+.dot.rocket { background: #ffb347; box-shadow: 0 0 8px #ffb347; }
+.dot.cable { background: linear-gradient(90deg, #38e1ff, #b46bff); }
+.dot.night { background: linear-gradient(90deg, #ffd36e 50%, #1b2440 50%); }
+.sat-group { width: 100%; margin: 2px 0 6px 26px; width: calc(100% - 26px); background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 12px; }
+.globe-search { position: relative; margin-bottom: 8px; }
+.globe-search input { width: 100%; box-sizing: border-box; background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; }
+.globe-search input:focus { outline: none; border-color: var(--accent); }
+.globe-search ul { list-style: none; margin: 4px 0 0; padding: 4px; background: #0b1220; border: 1px solid var(--line); border-radius: 8px; max-height: 260px; overflow-y: auto; }
+.globe-search li { padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; flex-direction: column; }
+.globe-search li:hover, .globe-search li.on { background: rgba(56, 225, 255, 0.12); }
+.globe-search li small { color: var(--muted); font-size: 11px; }
+.marker.sat { width: 6px; height: 6px; border-radius: 50%; background: #b9f3ff; box-shadow: 0 0 6px #b9f3ff; cursor: pointer; }
+.marker.sat.station { width: 9px; height: 9px; background: #fff; box-shadow: 0 0 10px #fff; }
+.marker.sat.selected { background: #38e1ff; box-shadow: 0 0 0 3px rgba(56, 225, 255, 0.35), 0 0 12px #38e1ff; }
+.marker.storm { font-size: 22px; line-height: 1; cursor: pointer; animation: spin 3s linear infinite; filter: drop-shadow(0 0 6px var(--color, #6fa8ff)); }
+.marker.rocket { font-size: 17px; line-height: 1; cursor: pointer; filter: drop-shadow(0 0 5px #ffb347); }
+.marker.rocket.past { font-size: 11px; opacity: 0.55; filter: none; }
+@keyframes spin { to { transform: rotate(-360deg); } }
+.countdown { font-variant-numeric: tabular-nums; color: var(--accent); }
 .dot.eonet { background: #ffc94d; box-shadow: 0 0 8px #ffc94d; }
 .dot.webcam { background: #c792ff; box-shadow: 0 0 8px #c792ff; }
 .dot.radio { background: #ff78c8; box-shadow: 0 0 8px #ff78c8; }

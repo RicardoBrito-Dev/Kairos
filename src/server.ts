@@ -4,6 +4,7 @@
 // token aleatório que só a página do Kairos conhece. Sem isso, qualquer site aberto no
 // navegador poderia mandar comandos para o Kairos.
 
+import { cableInfo, cables, launches, satellites, searchPlaces, storms } from './space.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -79,6 +80,16 @@ async function geoRoute(url: URL): Promise<unknown> {
   }
   if (layer === 'avioes_mundo') return worldPlanes()
   if (layer === 'pais') return country(String(url.searchParams.get('codigo') ?? ''))
+  if (layer === 'satelites') return satellites(String(url.searchParams.get('grupo') ?? 'visual'))
+  if (layer === 'furacoes') return storms()
+  if (layer === 'foguetes') return launches()
+  if (layer === 'cabos') return cables()
+  if (layer === 'cabo') return cableInfo(String(url.searchParams.get('id') ?? ''))
+  if (layer === 'busca') {
+    const lat = Number(url.searchParams.get('lat'))
+    const lng = Number(url.searchParams.get('lng'))
+    return searchPlaces(String(url.searchParams.get('q') ?? ''), Number.isFinite(lat) && Number.isFinite(lng) && url.searchParams.has('lat') ? { lat, lng } : undefined)
+  }
   if (layer === 'cidade') {
     const city = process.env.KAIROS_CITY?.trim()
     return city ? geocode(city) : null

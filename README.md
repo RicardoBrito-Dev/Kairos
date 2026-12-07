@@ -50,6 +50,12 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 | Aviões do mundo todo | OpenSky (mundo) + adsb.lol / airplanes.live / adsb.fi (região, ao vivo) | "quais aviões estão passando aqui perto?" |
 | Rádios do mundo | Radio Browser (sem chave) | "toca uma rádio de jazz", "rádio do Japão", "toca jazz em Paris", "para a rádio" |
 | Países | Natural Earth + REST Countries | "mostra o Japão no globo" (contorno, nome em português e ficha) |
+| Satélites | CelesTrak (órbitas); posição calculada no próprio Kairos | "onde está o Hubble?", "quando a ISS passa aqui?", "mostra os Starlink" |
+| Furacões e ciclones | GDACS (ONU/UE, dados JTWC/NOAA) | "tem furacão agora?" (rota feita, previsão e cone) |
+| Lançamentos de foguete | Launch Library 2 (The Space Devs) | "quando é o próximo lançamento da SpaceX?" (com contagem regressiva) |
+| Cabos submarinos | Submarine Cable Map (TeleGeography, uso pessoal) | "mostra o cabo EllaLink", "quais cabos chegam em Fortaleza?" |
+| Dia e noite | calculado no Kairos | "mostra onde é dia e noite" |
+| Busca de lugar | Photon (OpenStreetMap) | campo de busca nas camadas, ou "me mostra a Avenida Pelinca" |
 
 Funciona por clique (camadas à esquerda, lista à direita, clique para voar até o ponto) e por comando: o Kairos abre a aba e leva a câmera até o lugar. O globo usa a biblioteca globe.gl, carregada da internet; sem internet, as listas continuam funcionando. Para os aviões, ponha sua cidade em `KAIROS_CITY` no `.env`. De longe os aviões do mundo aparecem como pontinhos (atualizam a cada 5 min sem conta no OpenSky, ou a cada 1 min com `OPENSKY_CLIENT_ID`/`OPENSKY_CLIENT_SECRET`); de perto viram desenhos e andam pela velocidade e rumo de cada um.
 
@@ -138,6 +144,7 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 | `src/server.ts` | Interface: servidor local que liga a página ao agente |
 | `src/web/` | A página (HTML, CSS, a esfera e o globo em JavaScript) |
 | `src/geo.ts` | Dados ao vivo do globo (USGS, ISS, NASA, aviões) |
+| `src/space.ts` | Satélites, furacões, foguetes, cabos e busca de lugar (guardados em `%APPDATA%\kairos\cache`) |
 | `src/ui.ts` | Ponte para as ferramentas mexerem na tela |
 | `src/mobile.ts` | Modo celular: pareamento por QR, sessões, endereços na rede |
 | `src/agent.ts` | O loop: pergunta à IA, executa ferramentas, repete (até 6 voltas) |

@@ -90,6 +90,10 @@
           <div class="globe-msg" id="globe-msg">Carregando o globo…</div>
           <div class="globe-panel layers" id="layers">
             <h3>Camadas</h3>
+            <div class="globe-search">
+              <input id="globe-search" type="search" placeholder="Buscar lugar, rua, cidade…" autocomplete="off" />
+              <ul id="globe-search-results" hidden></ul>
+            </div>
             <label><input type="checkbox" data-layer="paises" checked /> <span class="dot country"></span> Países</label>
             <label><input type="checkbox" data-layer="terremotos" checked /> <span class="dot quake"></span> Terremotos <em data-count="terremotos"></em></label>
             <label><input type="checkbox" data-layer="iss" checked /> <span class="dot iss"></span> Estação Espacial <em data-count="iss"></em></label>
@@ -97,6 +101,18 @@
             <label><input type="checkbox" data-layer="radios" /> <span class="dot radio"></span> Rádios <em data-count="radios"></em></label>
             <label><input type="checkbox" data-layer="webcams" /> <span class="dot webcam"></span> Câmeras do mundo <em data-count="webcams"></em></label>
             <label><input type="checkbox" data-layer="avioes" /> <span class="dot plane"></span> Aviões <em data-count="avioes"></em></label>
+            <label><input type="checkbox" data-layer="satelites" /> <span class="dot sat"></span> Satélites <em data-count="satelites"></em></label>
+            <select id="sat-group" class="sat-group" hidden>
+              <option value="visual">Mais brilhantes</option>
+              <option value="stations">Estações espaciais</option>
+              <option value="gps-ops">GPS</option>
+              <option value="weather">Meteorológicos</option>
+              <option value="starlink">Starlink (milhares)</option>
+            </select>
+            <label><input type="checkbox" data-layer="furacoes" /> <span class="dot storm"></span> Furacões e ciclones <em data-count="furacoes"></em></label>
+            <label><input type="checkbox" data-layer="foguetes" /> <span class="dot rocket"></span> Lançamentos de foguete <em data-count="foguetes"></em></label>
+            <label><input type="checkbox" data-layer="cabos" /> <span class="dot cable"></span> Cabos submarinos <em data-count="cabos"></em></label>
+            <label><input type="checkbox" data-layer="noite" /> <span class="dot night"></span> Dia e noite <em data-count="noite"></em></label>
             <p class="layers-hint" id="planes-hint">Aviões até ~450 km da sua cidade (KAIROS_CITY). Gire o globo e pare sobre outra região para ver os aviões de lá.</p>
             <button class="ghost small" id="planes-here" type="button">✈ Procurar aviões aqui</button>
           </div>
@@ -319,6 +335,7 @@
     <script src="app.js"></script>
     <script src="favs.js"></script>
     <script src="radio.js"></script>
+    <script src="orbit.js"></script>
     <script src="globe.js"></script>
     <script src="painel.js"></script>
     <script src="notas.js"></script>

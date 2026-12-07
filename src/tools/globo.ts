@@ -2,6 +2,7 @@
 // e (com a interface aberta) mostra na aba Globo, com a câmera já no lugar.
 
 import { country, distanceKm, earthquakes, geocode, iss, nasaEvents, planes } from '../geo.ts'
+import { cables, launches, nextPass, propagate, SAT_GROUPS, satellites, searchPlaces, storms, type SatElements } from '../space.ts'
 import { emitUi, hasUi } from '../ui.ts'
 import { choice, normalize, text, tool } from './tool.ts'
 
@@ -15,11 +16,11 @@ async function place(name: string) {
 
 export const globo = tool(
   'globo',
-  'Mundo ao vivo no globo 3D: terremotos (últimas 24 h), posição da Estação Espacial (ISS), eventos naturais da NASA (queimadas, tempestades, vulcões) e aviões no céu perto de uma cidade. Também gira o globo até um lugar ou país (país mostra o território e a ficha: capital, população, área).',
+  'Mundo ao vivo no globo 3D: terremotos (últimas 24 h), Estação Espacial (ISS), eventos naturais da NASA, aviões perto de uma cidade, satélites em órbita (posição e quando passam sobre a cidade), furacões e ciclones ativos (rota e previsão), lançamentos de foguete (próximos e recentes, com contagem regressiva), cabos submarinos de internet e o dia/noite no mundo. Também gira o globo até qualquer lugar, rua ou país (país mostra território e ficha).',
   {
-    acao: choice('O que mostrar', ['terremotos', 'iss', 'eventos_nasa', 'avioes', 'lugar']),
+    acao: choice('O que mostrar', ['terremotos', 'iss', 'eventos_nasa', 'avioes', 'satelites', 'furacoes', 'foguetes', 'cabos', 'dia_noite', 'lugar']),
     alvo: text(
-      'Opcional. Terremotos: "maior", "ultimo" ou um lugar. Eventos: tipo (queimada, tempestade, vulcão) ou lugar. Aviões e lugar: a cidade (vazio = cidade padrão).'
+      'Opcional. Terremotos: "maior", "ultimo" ou um lugar. Eventos: tipo ou lugar. Aviões e lugar: cidade, endereço ou ponto (vazio = cidade padrão). Satélites: nome (ex.: "Hubble", "Tiangong") ou grupo (starlink, gps, meteorologicos, estacoes). Furacões: nome. Foguetes: empresa ou foguete (SpaceX, Falcon 9). Cabos: nome do cabo ou cidade onde chega.'
     )
   },
   ['acao'],
@@ -109,8 +110,119 @@ export const globo = tool(
       ].join(' ')
     }
 
+
+    if (acao === 'satelites') {
+      const t = normalize(target)
+      const GROUP_WORDS: [RegExp, string][] = [
+        [/starlink/, 'starlink'],
+        [/gps/, 'gps-ops'],
+        [/meteor|clima|tempo/, 'weather'],
+        [/estacoes|stations/, 'stations'],
+        [/brilh|visiv|olho nu/, 'visual']
+      ]
+      const asGroup = GROUP_WORDS.find(([re]) => re.test(t))?.[1]
+      // Nome de um satélite: procura nos grupos, do menor ao maior.
+      let found: { s: SatElements; group: string } | null = null
+      // Nomes populares → nome no catálogo da CelesTrak.
+      const ALIASES: Record<string, string> = { hubble: 'hst', 'telescopio hubble': 'hst', iss: 'iss zarya', 'estacao espacial': 'iss zarya', 'estacao espacial internacional': 'iss zarya', tiangong: 'css tianhe', 'estacao chinesa': 'css tianhe' }
+      const wanted = ALIASES[t] ?? t
+      if (t && !asGroup) {
+        for (const g of ['stations', 'visual', 'weather', 'gps-ops', 'starlink']) {
+          const r = await satellites(g).catch(() => null)
+          const s = r?.list.find((x) => normalize(x[0]) === wanted) ?? r?.list.find((x) => normalize(x[0]).includes(wanted))
+          if (s) {
+            found = { s, group: g }
+            break
+          }
+        }
+        if (!found) return `Não achei o satélite "${target}" nos grupos que o Kairos acompanha (${Object.values(SAT_GROUPS).join(', ')}).`
+      }
+      const group = found?.group ?? asGroup ?? 'visual'
+      const data = await satellites(group)
+      const home = await place('').catch(() => null)
+      if (found) {
+        const p = propagate(found.s)
+        emitUi({ tab: 'globo', layer: 'satelites', satGroup: group, select: `sat:${found.s[1]}`, focus: { lat: p.lat, lng: p.lng, altitude: 2.2 } })
+        const pass = home ? nextPass(found.s, home.lat, home.lng, 48) : null
+        const hm = (t: number) => new Date(t).toLocaleString('pt-BR', { weekday: 'long', hour: '2-digit', minute: '2-digit' })
+        return [
+          `${found.s[0]} está sobre latitude ${p.lat.toFixed(1)}, longitude ${p.lng.toFixed(1)}, a ${Math.round(p.altKm)} km de altura e ${p.speedKmh.toLocaleString('pt-BR')} km/h. Dá uma volta a cada ${Math.round(1440 / found.s[8])} minutos.`,
+          home ? (pass ? `Próxima passagem sobre ${home.name}: ${hm(pass.start)}, até ${pass.maxElev}° acima do horizonte (ponto mais alto às ${new Date(pass.peak).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}). Pra ver a olho nu precisa estar escuro aí e o satélite iluminado pelo Sol: costuma ser logo depois do anoitecer ou antes do amanhecer.` : `Não passa sobre ${home.name} nas próximas 48 h.`) : '',
+          shown()
+        ].filter(Boolean).join(' ')
+      }
+      emitUi({ tab: 'globo', layer: 'satelites', satGroup: group })
+      return `${data.list.length.toLocaleString('pt-BR')} satélites no grupo "${data.label}" (órbitas da CelesTrak).${shown()}`
+    }
+
+    if (acao === 'furacoes') {
+      const all = await storms()
+      emitUi({ tab: 'globo', layer: 'furacoes', ...(all[0] ? { select: `storm:${all[0].id}`, focus: { lat: all[0].lat, lng: all[0].lng, altitude: 1.6 } } : {}) })
+      if (!all.length) return 'Nenhum furacão, tufão ou ciclone ativo no mundo agora (GDACS).'
+      const t = normalize(target)
+      const pick = (t && all.find((s) => normalize(s.name).includes(t))) || all[0]
+      if (pick !== all[0]) emitUi({ tab: 'globo', layer: 'furacoes', select: `storm:${pick.id}`, focus: { lat: pick.lat, lng: pick.lng, altitude: 1.6 } })
+      return [
+        `${all.length} ${all.length === 1 ? 'ciclone ativo' : 'ciclones ativos'} no mundo: ${all.map((s) => `${s.name} (${s.category}, ${s.windKmh} km/h)`).join('; ')}.`,
+        `${pick.name}: perto de latitude ${pick.lat.toFixed(1)}, longitude ${pick.lng.toFixed(1)}${pick.countries.length ? `, pode afetar ${pick.countries.join(', ')}` : ''}. Alerta ${{ Red: 'vermelho', Orange: 'laranja', Green: 'verde' }[pick.alert] ?? pick.alert} do GDACS.`,
+        shown()
+      ].join(' ')
+    }
+
+    if (acao === 'foguetes') {
+      const { past, next } = await launches()
+      const t = normalize(target)
+      const match = (l: { rocket: string; provider: string; mission: string; name: string }) => !t || normalize(`${l.rocket} ${l.provider} ${l.mission} ${l.name}`).includes(t)
+      const n = next.filter(match)
+      const p = past.filter(match)
+      const first = n[0] ?? p[0]
+      emitUi({ tab: 'globo', layer: 'foguetes', ...(first ? { select: `launch:${first.id}`, focus: { lat: first.lat, lng: first.lng, altitude: 1.8 } } : {}) })
+      const day = (iso: string) => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+      const parts = [
+        n.length ? `Próximos lançamentos${t ? ` (${target})` : ''}: ${n.slice(0, 4).map((l) => `${l.rocket} com ${l.mission || l.name} (${l.provider}), ${day(l.when)}, ${l.status}`).join('; ')}.` : `Nenhum lançamento marcado${t ? ` de ${target}` : ''}.`,
+        p.length ? `Nos últimos 30 dias: ${p.length} ${p.length === 1 ? 'lançamento' : 'lançamentos'}${t ? ` de ${target}` : ''}, ${p.filter((l) => l.status === 'sucesso').length} com sucesso. O mais recente: ${p[0].rocket}, ${day(p[0].when)}, ${p[0].status}.` : '',
+        'Horários no fuso do PC.',
+        shown()
+      ]
+      return parts.filter(Boolean).join(' ')
+    }
+
+    if (acao === 'cabos') {
+      const all = await cables()
+      const t = normalize(target.replace(/\b(cabo|cabos|submarino|submarinos)\b/gi, ''))
+      const pick = t ? all.find((c) => normalize(c[1]) === t) ?? all.find((c) => normalize(c[1]).includes(t)) : null
+      if (pick) {
+        const line = pick[3][0] ?? []
+        const mid = line[Math.floor(line.length / 2)] ?? [0, 0]
+        emitUi({ tab: 'globo', layer: 'cabos', select: `cable:${pick[0]}`, focus: { lat: mid[0], lng: mid[1], altitude: 1.8 } })
+        return `Mostrando o cabo ${pick[1]} no globo. A ficha (comprimento, donos, onde chega) aparece ao lado.${shown()}`
+      }
+      // Cidade: os cabos que passam perto dela.
+      const p = t ? await place(target) : null
+      if (p) {
+        const near = all.filter((c) => c[3].some((line) => line.some(([lat, lng]) => distanceKm({ lat, lng }, p) < 60)))
+        emitUi({ tab: 'globo', layer: 'cabos', focus: { lat: p.lat, lng: p.lng, altitude: 1.2 } })
+        return near.length ? `${near.length} cabos submarinos chegam perto de ${p.name}: ${near.slice(0, 12).map((c) => c[1]).join(', ')}.${shown()}` : `Nenhum cabo submarino chega a menos de 60 km de ${p.name}.`
+      }
+      emitUi({ tab: 'globo', layer: 'cabos', focus: { lat: -5, lng: -30, altitude: 2.4 } })
+      return `${all.length} cabos submarinos de internet no mapa (TeleGeography). Quase toda a internet entre continentes passa por eles.${shown()}`
+    }
+
+    if (acao === 'dia_noite') {
+      emitUi({ tab: 'globo', layer: 'noite' })
+      return `Mostrando no globo onde é dia e onde é noite agora (a sombra anda sozinha).${shown()}`
+    }
+
     if (acao === 'lugar') {
-      const p = await place(target)
+      let p = await place(target)
+      // Rua, endereço ou ponto (o geocoder de cidades não acha): busca no OpenStreetMap.
+      if (!p && target) {
+        const hit = (await searchPlaces(target).catch(() => []))[0]
+        if (hit) {
+          emitUi({ tab: 'globo', focus: { lat: hit.lat, lng: hit.lng, altitude: 0.12 }, marker: { lat: hit.lat, lng: hit.lng, name: hit.name } })
+          return `${hit.name}${hit.detail ? ` (${hit.detail})` : ''}: latitude ${hit.lat.toFixed(4)}, longitude ${hit.lng.toFixed(4)}.${hasUi() ? ' Girei o globo até lá.' : ''}`
+        }
+      }
       if (!p) return `Não encontrei "${target}".`
       // País inteiro: destaca o território e abre a ficha.
       if (p.isCountry && p.countryCode) {

@@ -21,7 +21,22 @@
   const when = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
   const state = {
-    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false, webcams: false, radios: false },
+    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false, webcams: false, radios: false, satelites: false, furacoes: false, foguetes: false, cabos: false, noite: false },
+    /** Satélites: grupo escolhido e órbitas ([nome, NORAD, época, …], ver orbit.js). */
+    satGroup: 'visual',
+    sats: [],
+    satsLabel: '',
+    satsError: '',
+    /** Posição atual de cada satélite (recalculada a cada 2 s). */
+    satPos: new Map(),
+    storms: [],
+    stormsError: '',
+    launches: { past: [], next: [] },
+    launchesError: '',
+    cables: [],
+    cablesError: '',
+    cableInfo: {},
+    home: null,
     /** Rádios com localização: [id, nome, lat, lng, país]. */
     radios: [],
     radiosError: '',
@@ -86,17 +101,28 @@
       .atmosphereColor('#38e1ff')
       .atmosphereAltitude(0.18)
       // Países: contorno, território aceso ao passar o mouse, clique abre a ficha.
-      .polygonCapColor((f) => (f === state.hoverCountry || state.selected === `country:${f.code}` ? 'rgba(56,225,255,0.22)' : 'rgba(56,225,255,0.025)'))
-      .polygonSideColor(() => 'rgba(56,225,255,0.06)')
-      .polygonStrokeColor((f) => (state.selected === `country:${f.code}` ? 'rgba(160,240,255,0.95)' : 'rgba(110,210,255,0.4)'))
-      .polygonAltitude((f) => (f === state.hoverCountry || state.selected === `country:${f.code}` ? 0.012 : 0.005))
-      .polygonLabel((f) => `<div class="globe-tip">${esc(f.name)}</div>`)
+      // Além dos países: o lado da noite e o cone dos furacões (f.kind).
+      .polygonCapColor((f) =>
+        f.kind === 'night'
+          ? 'rgba(2,6,18,0.55)'
+          : f.kind === 'cone'
+          ? 'rgba(111,168,255,0.16)'
+          : f === state.hoverCountry || state.selected === `country:${f.code}`
+          ? 'rgba(56,225,255,0.22)'
+          : 'rgba(56,225,255,0.025)'
+      )
+      .polygonSideColor((f) => (f.kind ? 'rgba(0,0,0,0)' : 'rgba(56,225,255,0.06)'))
+      .polygonStrokeColor((f) =>
+        f.kind === 'night' ? 'rgba(255,211,110,0.25)' : f.kind === 'cone' ? 'rgba(111,168,255,0.7)' : state.selected === `country:${f.code}` ? 'rgba(160,240,255,0.95)' : 'rgba(110,210,255,0.4)'
+      )
+      .polygonAltitude((f) => (f.kind === 'night' ? 0.002 : f.kind === 'cone' ? 0.007 : f === state.hoverCountry || state.selected === `country:${f.code}` ? 0.012 : 0.005))
+      .polygonLabel((f) => (f.kind === 'night' ? '' : `<div class="globe-tip">${esc(f.name)}</div>`))
       .onPolygonHover((f) => {
-        state.hoverCountry = f
+        state.hoverCountry = f && !f.kind ? f : null
         restylePolygons()
-        $('globe').style.cursor = f ? 'pointer' : ''
+        $('globe').style.cursor = f && f.kind !== 'night' ? 'pointer' : ''
       })
-      .onPolygonClick((f) => f.code && selectCountry(f.code, true))
+      .onPolygonClick((f) => (f.kind === 'cone' ? select(`storm:${f.stormId}`, true) : !f.kind && f.code && selectCountry(f.code, true)))
       .polygonsTransitionDuration(150)
       // Aviões do mundo todo como pontinhos (milhares: tudo num desenho só, para ficar leve).
       .pointLat('lat')
@@ -114,15 +140,19 @@
       .ringMaxRadius((d) => d.mag * 1.2)
       .ringPropagationSpeed(2)
       .ringRepeatPeriod(1400)
-      // Rota da ISS.
+      // Linhas: rota da ISS, órbita do satélite escolhido, rota dos furacões e cabos submarinos.
       .pathPoints('points')
       .pathPointLat('lat')
       .pathPointLng('lng')
-      .pathPointAlt(() => 0.06)
-      .pathColor(() => ['rgba(255,255,255,0.05)', 'rgba(56,225,255,0.8)'])
-      .pathDashLength(0.02)
-      .pathDashGap(0.008)
-      .pathDashAnimateTime(30000)
+      .pathPointAlt((p) => p.alt ?? 0.06)
+      .pathColor((d) => d.color)
+      .pathStroke((d) => d.stroke ?? null)
+      .pathDashLength((d) => d.dash ?? 1)
+      .pathDashGap((d) => d.gap ?? 0)
+      .pathDashAnimateTime((d) => d.animate ?? 0)
+      .pathTransitionDuration(0)
+      .pathLabel((d) => (d.tip ? `<div class="globe-tip">${esc(d.tip)}</div>` : ''))
+      .onPathClick((d) => d.key && select(d.key, false))
       // Tudo o que aparece no globo é um elemento HTML (desenho de avião, ícones, círculos).
       .htmlLat('lat')
       .htmlLng('lng')
@@ -269,6 +299,44 @@
         }
         dotsKey = ''
       }
+      if (layer === 'satelites') {
+        if (state.satsGroupLoaded !== state.satGroup) {
+          try {
+            const r = await api(`/api/geo/satelites?grupo=${state.satGroup}`)
+            state.sats = r.list
+            state.satsLabel = r.label
+            state.satsGroupLoaded = r.group
+            state.satsError = ''
+          } catch (e) {
+            state.sats = []
+            state.satsError = e.message
+          }
+          dotsKey = ''
+        }
+        state.home ??= await api('/api/geo/cidade').catch(() => null)
+        moveSats()
+      }
+      if (layer === 'furacoes')
+        try {
+          state.storms = await api('/api/geo/furacoes')
+          state.stormsError = ''
+        } catch (e) {
+          state.stormsError = e.message
+        }
+      if (layer === 'foguetes')
+        try {
+          state.launches = await api('/api/geo/foguetes')
+          state.launchesError = ''
+        } catch (e) {
+          state.launchesError = e.message
+        }
+      if (layer === 'cabos' && !state.cables.length)
+        try {
+          state.cables = await api('/api/geo/cabos')
+          state.cablesError = ''
+        } catch (e) {
+          state.cablesError = e.message
+        }
       if (layer === 'webcams') {
         // De perto: as câmeras em volta do centro da tela; de longe: as mais vistas do mundo.
         const pov = world?.pointOfView()
@@ -323,7 +391,68 @@
   setInterval(() => active && state.zoomLevel >= 1 && moveTick(), 3000)
 
   // Cada camada se atualiza no seu ritmo, só com a aba aberta.
-  const RATES = { terremotos: 120_000, iss: 5_000, eventos_nasa: 900_000, avioes: 15_000 }
+  const RATES = { terremotos: 120_000, iss: 5_000, eventos_nasa: 900_000, avioes: 15_000, furacoes: 1_800_000, foguetes: 3_600_000 }
+
+  // -------------------------------------------------------------------------
+  // Satélites e dia/noite (conta feita aqui mesmo, em orbit.js)
+  // -------------------------------------------------------------------------
+
+  const ORBIT = window.KairosOrbit
+  const bigGroup = () => state.sats.length > 600
+
+  function moveSats() {
+    state.satPos = new Map()
+    if (!state.layers.satelites) return
+    const now = Date.now()
+    for (const s of state.sats) {
+      try {
+        const p = ORBIT.propagate(s, now)
+        if (Number.isFinite(p.lat) && p.altKm > 80) state.satPos.set(String(s[1]), p)
+      } catch {
+        /* órbita estranha: pula */
+      }
+    }
+  }
+
+  // De 2 em 2 s os satélites andam (os grupos grandes, de 10 em 10 s, como pontinhos).
+  let satTick = 0
+  setInterval(() => {
+    if (!active || !world || !state.layers.satelites || !state.sats.length) return
+    satTick++
+    if (bigGroup() && satTick % 5) return
+    moveSats()
+    if (bigGroup()) updateDots(true)
+    world.htmlElementsData(currentMarkers())
+    if (state.selected?.startsWith('sat:')) {
+      world.pathsData(paths())
+      if (satTick % 5 === 0) renderDetail(state.selected)
+    }
+  }, 2000)
+
+  function nightFeature() {
+    const { ring } = ORBIT.nightPolygon()
+    return { kind: 'night', name: 'Noite', geometry: { type: 'Polygon', coordinates: [ring] } }
+  }
+
+  // A sombra da noite anda 1° a cada 4 minutos.
+  setInterval(() => active && world && state.layers.noite && render(), 120_000)
+
+  /** Contagem regressiva: "em 2 d 05 h", "em 03:12:09", "há 4 h". */
+  function countdown(iso) {
+    const ms = Date.parse(iso) - Date.now()
+    const a = Math.abs(ms)
+    const d = Math.floor(a / 86_400_000)
+    const h = Math.floor((a % 86_400_000) / 3_600_000)
+    const m = Math.floor((a % 3_600_000) / 60_000)
+    const sec = Math.floor((a % 60_000) / 1000)
+    const pad = (n) => String(n).padStart(2, '0')
+    if (ms < 0) return d ? `há ${d} d` : h ? `há ${h} h` : `há ${m} min`
+    return d ? `em ${d} d ${pad(h)} h` : `em ${pad(h)}:${pad(m)}:${pad(sec)}`
+  }
+  setInterval(() => {
+    if (!active) return
+    for (const el of document.querySelectorAll('[data-countdown]')) el.textContent = countdown(el.dataset.countdown)
+  }, 1000)
 
   function startTimers() {
     stopTimers()
@@ -389,6 +518,14 @@
     } else if (d.kind === 'radio') {
       el.textContent = '📻'
       el.classList.toggle('playing', Boolean(d.playing))
+    } else if (d.kind === 'sat') {
+      el.classList.toggle('station', Boolean(d.station))
+    } else if (d.kind === 'storm') {
+      el.textContent = '🌀'
+      el.style.setProperty('--color', d.color)
+    } else if (d.kind === 'rocket') {
+      el.textContent = '🚀'
+      el.classList.toggle('past', Boolean(d.past))
     }
     return anchor
   }
@@ -446,7 +583,68 @@
     if (state.layers.webcams)
       for (const c of state.webcams) list.push({ key: `webcam:${c.id}`, kind: 'webcam', lat: c.lat, lng: c.lng, alt: 0.006, tip: `📷 ${c.name}${c.city ? ` · ${c.city}` : ''}` })
     if (state.layers.iss && state.iss) list.push({ key: 'iss', kind: 'iss', lat: state.iss.lat, lng: state.iss.lng, alt: 0.06, tip: `Estação Espacial · ${state.iss.altitudeKm} km` })
+    if (state.layers.satelites && !bigGroup())
+      for (const s of state.sats) {
+        const p = state.satPos.get(String(s[1]))
+        if (!p) continue
+        list.push({
+          key: `sat:${s[1]}`,
+          kind: 'sat',
+          lat: p.lat,
+          lng: p.lng,
+          // Altura de verdade (proporcional ao raio da Terra), com teto para os geoestacionários e GPS não sumirem longe.
+          alt: Math.min(p.altKm / 6371, 0.8),
+          station: /ISS|TIANGONG|CSS|ZARYA/.test(s[0]),
+          tip: `🛰 ${s[0]} · ${Math.round(p.altKm).toLocaleString('pt-BR')} km`
+        })
+      }
+    if (state.layers.furacoes)
+      for (const st of state.storms)
+        list.push({ key: `storm:${st.id}`, kind: 'storm', lat: st.lat, lng: st.lng, alt: 0.01, color: STORM_COLORS[st.alert] ?? '#6fa8ff', tip: `🌀 ${st.name} · ${st.category} · ${st.windKmh} km/h` })
+    if (state.layers.foguetes) {
+      // Uma base com vários lançamentos vira um ícone só (o próximo de lá, ou o mais recente).
+      const bySite = new Map()
+      for (const l of [...state.launches.past].reverse()) bySite.set(siteKey(l), { l, past: true })
+      for (const l of [...state.launches.next].reverse()) bySite.set(siteKey(l), { l, past: false })
+      for (const { l, past } of bySite.values())
+        list.push({ key: `launch:${l.id}`, kind: 'rocket', lat: l.lat, lng: l.lng, alt: 0.006, past, tip: `🚀 ${l.rocket} · ${l.mission || l.name} · ${past ? l.status : countdown(l.when)}` })
+    }
     if (state.marker) list.push({ key: 'place', kind: 'place', ...state.marker, alt: 0.01 })
+    return list
+  }
+
+  const STORM_COLORS = { Red: '#ff4d4d', Orange: '#ffa94d', Green: '#6fa8ff' }
+  const siteKey = (l) => `${l.lat.toFixed(2)},${l.lng.toFixed(2)}`
+
+  /** Linhas do globo: ISS, órbita do satélite escolhido, rota dos furacões e cabos. */
+  function paths() {
+    const list = []
+    if (state.layers.iss && state.iss?.path?.length)
+      list.push({ points: state.iss.path.map((p) => ({ ...p, alt: 0.06 })), color: ['rgba(255,255,255,0.05)', 'rgba(56,225,255,0.8)'], dash: 0.02, gap: 0.008, animate: 30000 })
+    if (state.layers.cabos)
+      for (const [id, name, color, lines] of state.cables)
+        for (const line of lines)
+          list.push({ key: `cable:${id}`, points: line.map(([lat, lng]) => ({ lat, lng, alt: 0.0015 })), color: state.selected === `cable:${id}` ? '#ffffff' : color, stroke: state.selected === `cable:${id}` ? 0.6 : null, tip: name })
+    if (state.layers.furacoes)
+      for (const st of state.storms) {
+        const done = st.track.filter((t) => !t[2])
+        const ahead = st.track.filter((t, i, all) => t[2] || (all[i + 1]?.[2] && !t[2]))
+        const pts = (arr) => arr.map(([lat, lng]) => ({ lat, lng, alt: 0.008 }))
+        if (done.length > 1) list.push({ key: `storm:${st.id}`, points: pts(done), color: STORM_COLORS[st.alert] ?? '#6fa8ff', stroke: 0.5, tip: `${st.name}: caminho percorrido` })
+        if (ahead.length > 1) list.push({ key: `storm:${st.id}`, points: pts(ahead), color: '#ffffff', stroke: 0.35, dash: 0.03, gap: 0.02, animate: 8000, tip: `${st.name}: previsão` })
+      }
+    if (state.layers.satelites && state.selected?.startsWith('sat:')) {
+      const s = state.sats.find((x) => `sat:${x[1]}` === state.selected)
+      if (s) list.push({ points: ORBIT.orbitPath(s).map((p) => ({ ...p, alt: Math.min(p.alt, 0.8) })), color: ['rgba(56,225,255,0.9)', 'rgba(56,225,255,0.1)'], dash: 0.03, gap: 0.01, animate: 20000 })
+    }
+    return list
+  }
+
+  function polygons() {
+    const list = state.layers.paises ? [...state.countries] : []
+    if (state.layers.noite) list.push(nightFeature())
+    if (state.layers.furacoes)
+      for (const st of state.storms) if (st.cone.length > 3) list.push({ kind: 'cone', stormId: st.id, name: `${st.name}: área por onde deve passar`, geometry: { type: 'Polygon', coordinates: [st.cone.map(([lat, lng]) => [lng, lat])] } })
     return list
   }
 
@@ -498,12 +696,14 @@
     if (!world) return
     const show = state.layers.avioes && state.zoomLevel < 2
     const radios = state.layers.radios && state.zoomLevel < 2
-    const key = `${show}-${radios}-${state.zoomLevel}-${state.world?.at}-${state.planes.length}-${state.radios.length}`
+    const sats = state.layers.satelites && bigGroup()
+    const key = `${show}-${radios}-${sats}-${state.zoomLevel}-${state.world?.at}-${state.planes.length}-${state.radios.length}`
     if (!force && key === dotsKey && Date.now() - dotsAt < 30_000) return
     dotsKey = key
     dotsAt = Date.now()
     const dots = show ? [...allPlanes().values()].map((p) => ({ lat: p.lat, lng: p.lng, color: planeColor(p) })) : []
     if (radios) for (const r of state.radios) dots.push({ lat: r[2], lng: r[3], color: '#ff78c8' })
+    if (sats) for (const p of state.satPos.values()) dots.push({ lat: p.lat, lng: p.lng, color: '#b9f3ff' })
     world.pointsData(dots)
   }
 
@@ -537,14 +737,26 @@
     setCount('radios', state.radios.length ? state.radios.length.toLocaleString('pt-BR') : 0)
     setCount('avioes', state.world?.list?.length ? state.world.list.length.toLocaleString('pt-BR') : state.planes.length)
     setCount('iss', state.iss ? `${state.iss.altitudeKm} km` : '')
+    setCount('satelites', state.sats.length ? state.sats.length.toLocaleString('pt-BR') : 0)
+    setCount('furacoes', state.storms.length)
+    setCount('foguetes', state.launches.next.length ? `${state.launches.next.length} próximos` : 0)
+    setCount('cabos', state.cables.length)
+    if (state.layers.noite) {
+      const sun = ORBIT.subsolar()
+      setCount('noite', `☀ ${sun.lat.toFixed(0)}°, ${sun.lng.toFixed(0)}°`)
+    } else setCount('noite', 0)
+    $('sat-group').hidden = !state.layers.satelites
     renderList()
     if (state.selected) renderDetail(state.selected)
     if (!world) return
 
-    world.polygonsData(state.layers.paises ? state.countries : [])
+    world.polygonsData(polygons())
     updateDots()
     world.ringsData(state.layers.terremotos ? state.quakes.filter((q) => q.mag >= 4.5) : [])
-    world.pathsData(state.layers.iss && state.iss?.path?.length ? [{ points: state.iss.path }] : [])
+    world.pathsData(paths())
+    // Com dia e noite, o mapa de satélite de dia (a sombra mostra onde é noite); sem, as luzes das cidades.
+    const texture = IMG + (state.layers.noite ? 'earth-blue-marble.jpg' : 'earth-night.jpg')
+    if (world.globeImageUrl() !== texture) world.globeImageUrl(texture)
     world.htmlElementsData(currentMarkers())
   }
 
@@ -565,15 +777,47 @@
   function renderList() {
     const list = $('info-list')
     list.innerHTML = ''
-    const order = ['radios', 'webcams', 'avioes', 'eventos_nasa', 'terremotos']
-    const shown = state.layers[state.focusLayer] && state.focusLayer !== 'iss' ? state.focusLayer : order.find((l) => state.layers[l])
+    const order = ['satelites', 'furacoes', 'foguetes', 'cabos', 'radios', 'webcams', 'avioes', 'eventos_nasa', 'terremotos']
+    const shown = state.layers[state.focusLayer] && !['iss', 'noite'].includes(state.focusLayer) ? state.focusLayer : order.find((l) => state.layers[l])
     const add = (key, badge, title, sub) => {
       const li = document.createElement('li')
       li.innerHTML = `<b>${esc(badge)}</b><div><span>${esc(title)}</span><small>${esc(sub)}</small></div>`
       li.onclick = () => select(key, true)
       list.append(li)
     }
-    if (shown === 'radios') {
+    if (shown === 'satelites') {
+      $('info-title').textContent = `Satélites · ${state.satsLabel || 'carregando'}`
+      const c = viewCenter()
+      const near = state.sats
+        .map((s) => [s, state.satPos.get(String(s[1]))])
+        .filter(([, p]) => p)
+        .map(([s, p]) => [distKm(c, p), s, p])
+        .sort((a, b) => a[0] - b[0])
+        .slice(0, 40)
+      for (const [, s, p] of near) add(`sat:${s[1]}`, '🛰', s[0], `${Math.round(p.altKm).toLocaleString('pt-BR')} km · ${p.lat.toFixed(0)}°, ${p.lng.toFixed(0)}°`)
+      if (!near.length) list.innerHTML = `<li><span>${esc(state.satsError || 'Carregando as órbitas…')}</span></li>`
+    } else if (shown === 'furacoes') {
+      $('info-title').textContent = 'Furacões e ciclones ativos'
+      for (const st of state.storms) add(`storm:${st.id}`, '🌀', st.name, `${st.category} · ${st.windKmh} km/h${st.countries.length ? ` · ${st.countries.slice(0, 2).join(', ')}` : ''}`)
+      if (!state.storms.length) list.innerHTML = `<li><span>${esc(state.stormsError || 'Nenhum furacão ou ciclone ativo no mundo agora. 🙂')}</span></li>`
+    } else if (shown === 'foguetes') {
+      $('info-title').textContent = 'Lançamentos de foguete'
+      for (const l of state.launches.next.slice(0, 15)) {
+        add(`launch:${l.id}`, '🚀', `${l.rocket} · ${l.mission || l.name}`, `${l.provider} · ${l.site}`)
+        list.lastChild.querySelector('small').insertAdjacentHTML('beforeend', ` · <span class="countdown" data-countdown="${esc(l.when)}">${countdown(l.when)}</span>`)
+      }
+      for (const l of state.launches.past.slice(0, 15)) add(`launch:${l.id}`, l.status === 'sucesso' ? '✓' : l.status === 'falhou' ? '✗' : '·', `${l.rocket} · ${l.mission || l.name}`, `${when(l.when)} · ${l.status}`)
+      if (!state.launches.next.length && !state.launches.past.length) list.innerHTML = `<li><span>${esc(state.launchesError || 'Carregando…')}</span></li>`
+    } else if (shown === 'cabos') {
+      $('info-title').textContent = `Cabos submarinos${state.cables.length ? ` · ${state.cables.length}` : ''}`
+      const c = viewCenter()
+      const near = state.cables
+        .map((cb) => [Math.min(...cb[3].flat().filter((_, i) => i % 3 === 0).map(([lat, lng]) => distKm(c, { lat, lng }))), cb])
+        .sort((a, b) => a[0] - b[0])
+        .slice(0, 30)
+      for (const [d, cb] of near) add(`cable:${cb[0]}`, `${Math.round(d)}km`, cb[1], 'perto do centro da tela')
+      if (!state.cables.length) list.innerHTML = `<li><span>${esc(state.cablesError || 'Carregando o mapa dos cabos…')}</span></li>`
+    } else if (shown === 'radios') {
       $('info-title').textContent = state.zoomLevel >= 1 ? 'Rádios perto do centro da tela' : 'Rádios mais ouvidas do mundo'
       const c = viewCenter()
       const items = state.zoomLevel >= 1 ? state.radios.map((r) => [distKm(c, { lat: r[2], lng: r[3] }), r]).sort((a, b) => a[0] - b[0]).slice(0, 40) : state.radios.slice(0, 40).map((r) => [null, r])
@@ -617,6 +861,26 @@
       return c && { kind: 'webcam', lat: c.lat, lng: c.lng, data: c }
     }
     if (key === 'iss') return state.iss && { kind: 'iss', lat: state.iss.lat, lng: state.iss.lng, data: state.iss }
+    if (key.startsWith('sat:')) {
+      const s = state.sats.find((x) => `sat:${x[1]}` === key)
+      const p = s && (state.satPos.get(String(s[1])) ?? ORBIT.propagate(s))
+      return s && p && { kind: 'sat', lat: p.lat, lng: p.lng, data: { s, p } }
+    }
+    if (key.startsWith('storm:')) {
+      const st = state.storms.find((x) => `storm:${x.id}` === key)
+      return st && { kind: 'storm', lat: st.lat, lng: st.lng, data: st }
+    }
+    if (key.startsWith('launch:')) {
+      const l = [...state.launches.next, ...state.launches.past].find((x) => `launch:${x.id}` === key)
+      return l && { kind: 'launch', lat: l.lat, lng: l.lng, data: l }
+    }
+    if (key.startsWith('cable:')) {
+      const cb = state.cables.find((x) => `cable:${x[0]}` === key)
+      if (!cb) return null
+      const line = cb[3][0] ?? []
+      const mid = line[Math.floor(line.length / 2)] ?? [0, 0]
+      return { kind: 'cable', lat: mid[0], lng: mid[1], data: { id: cb[0], name: cb[1], color: cb[2], ...(state.cableInfo[cb[0]] ?? {}) } }
+    }
     const [kind, id] = key.split(':')
     if (kind === 'plane') {
       const p = allPlanes().get(id)
@@ -661,6 +925,38 @@
         d.currencies?.length && `Moeda: ${esc(d.currencies.slice(0, 2).join(', '))}`
       ].filter(Boolean)
       box.innerHTML = `<strong>${d.flag ? d.flag + ' ' : ''}${esc(d.name)}</strong>${rows.length ? rows.map((r) => `<p>${r}</p>`).join('') : `<p>${d.error ? 'Não consegui carregar a ficha.' : 'Carregando a ficha…'}</p>`}`
+    } else if (item.kind === 'sat') {
+      const { s, p } = d
+      const period = 1440 / s[8]
+      const pass = state.home ? ORBIT.nextPass(s, state.home.lat, state.home.lng, 24) : null
+      const hm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      const city = state.home ? esc(state.home.name.split(',')[0]) : ''
+      const passText = !state.home
+        ? ''
+        : pass
+        ? `<p>Passa sobre ${city}: ${new Date(pass.start).toLocaleDateString('pt-BR', { weekday: 'short' })} ${hm(pass.start)}, até ${pass.maxElev}° de altura no céu (${hm(pass.peak)})</p>`
+        : `<p>Não passa sobre ${city} nas próximas 24 h.</p>`
+      box.innerHTML = `<strong>🛰 ${esc(s[0])}</strong><p>${Math.round(p.altKm).toLocaleString('pt-BR')} km de altura · ${p.speedKmh.toLocaleString('pt-BR')} km/h</p><p>Uma volta a cada ${period >= 120 ? `${(period / 60).toFixed(1).replace('.', ',')} h` : `${Math.round(period)} min`} · inclinação ${s[3].toFixed(0)}° · NORAD ${s[1]}</p>${passText}<a href="https://www.n2yo.com/satellite/?s=${s[1]}" target="_blank" rel="noopener">Mais detalhes (N2YO)</a>`
+    } else if (item.kind === 'storm') {
+      box.innerHTML = `<strong>🌀 ${esc(d.name)}</strong><p>${esc(d.category)} · ventos de ${d.windKmh} km/h</p>${d.countries.length ? `<p>Pode afetar: ${esc(d.countries.join(', '))}</p>` : ''}<p>Alerta ${{ Red: 'vermelho', Orange: 'laranja', Green: 'verde' }[d.alert] ?? esc(d.alert)} (GDACS)${d.updated ? ` · ${when(d.updated)}` : ''}</p><p>Linha cheia: caminho feito. Tracejada: previsão. A mancha azul é a área por onde deve passar.</p><a href="${esc(d.report)}" target="_blank" rel="noopener">Relatório completo (GDACS)</a>`
+    } else if (item.kind === 'launch') {
+      const future = Date.parse(d.when) > Date.now()
+      box.innerHTML = `<strong>🚀 ${esc(d.rocket)}</strong><p>${esc(d.mission || d.name)}${d.orbit ? ` · órbita ${esc(d.orbit)}` : ''}</p><p>${esc(d.provider)} · ${esc(d.pad)}${d.site ? `, ${esc(d.site)}` : ''}</p><p>${when(d.when)} · ${future ? `<span class="countdown" data-countdown="${esc(d.when)}">${countdown(d.when)}</span> · ` : ''}${esc(d.status)}</p>${d.description ? `<p>${esc(d.description.slice(0, 260))}${d.description.length > 260 ? '…' : ''}</p>` : ''}${d.video ? `<a href="${esc(d.video)}" target="_blank" rel="noopener">Assistir</a>` : ''}`
+    } else if (item.kind === 'cable') {
+      const rows = [
+        d.length && `Comprimento: ${esc(d.length)}`,
+        d.rfs && `Em uso desde: ${esc(d.rfs)}`,
+        d.owners && `Donos: ${esc(String(d.owners).slice(0, 160))}`,
+        d.landing_points?.length && `Chega em: ${esc(d.landing_points.slice(0, 8).map((l) => l.name).join('; '))}${d.landing_points.length > 8 ? '…' : ''}`
+      ].filter(Boolean)
+      box.innerHTML = `<strong>〰 ${esc(d.name)}</strong>${rows.length ? rows.map((r) => `<p>${r}</p>`).join('') : `<p>${d.loaded ? '' : 'Carregando a ficha…'}</p>`}<a href="https://www.submarinecablemap.com/submarine-cable/${esc(d.id)}" target="_blank" rel="noopener">Ver no Submarine Cable Map</a>`
+      if (!d.loaded && !d.loading) {
+        state.cableInfo[d.id] = { loading: true }
+        api(`/api/geo/cabo?id=${encodeURIComponent(d.id)}`)
+          .then((info) => (state.cableInfo[d.id] = { ...info, loaded: true }))
+          .catch(() => (state.cableInfo[d.id] = { loaded: true }))
+          .finally(() => state.selected === `cable:${d.id}` && renderDetail(state.selected))
+      }
     } else if (item.kind === 'plane')
       box.innerHTML = `<strong>${esc(d.callsign)}</strong><p>${d.type ? esc(d.type) + ' · ' : ''}${d.altitudeM ? `${d.altitudeM.toLocaleString('pt-BR')} m` : 'no chão'}${d.speedKmh ? ` · ${d.speedKmh} km/h` : ''}${d.heading != null ? ` · rumo ${d.heading}°` : ''}</p>${d.distanceKm != null ? `<p>${d.distanceKm} km de distância</p>` : ''}`
   }
@@ -694,6 +990,8 @@
     elements.get(before)?.firstChild?.classList.remove('selected')
     elements.get(key)?.firstChild?.classList.add('selected')
     renderDetail(key)
+    // A órbita do satélite e o cabo escolhido são desenhados à parte.
+    if (world && (/^(sat|cable):/.test(key) || /^(sat|cable):/.test(before ?? ''))) world.pathsData(paths())
     const item = find(key)
     if (fly && item && world) {
       world.controls().autoRotate = false
@@ -749,6 +1047,83 @@
     refresh('avioes')
   }
 
+  // Grupo de satélites (Starlink são milhares: viram pontinhos).
+  $('sat-group').onchange = () => {
+    state.satGroup = $('sat-group').value
+    state.focusLayer = 'satelites'
+    refresh('satelites')
+  }
+
+  // -------------------------------------------------------------------------
+  // Buscar lugar (Photon / OpenStreetMap)
+  // -------------------------------------------------------------------------
+
+  const searchBox = $('globe-search')
+  const searchList = $('globe-search-results')
+  let searchTimer = null
+  let searchHits = []
+
+  function goToPlace(h) {
+    searchList.hidden = true
+    searchBox.value = h.name
+    searchBox.blur()
+    if (h.kind === 'country' && h.countryCode) {
+      setLayer('paises', true)
+      selectCountry(h.countryCode, true)
+      return
+    }
+    state.marker = { lat: h.lat, lng: h.lng, name: h.name }
+    // Rua ou lugar pequeno: chega bem perto; cidade: um pouco mais longe; estado: longe.
+    const altitude = /^(city|town|state|region|county)$/.test(h.kind) ? (h.kind === 'state' || h.kind === 'region' ? 0.9 : 0.35) : 0.12
+    if (world) {
+      world.controls().autoRotate = false
+      world.pointOfView({ lat: h.lat, lng: h.lng, altitude }, 1500)
+      afterFly(1500)
+    }
+    render()
+  }
+
+  function showHits() {
+    searchList.innerHTML = ''
+    for (const h of searchHits) {
+      const li = document.createElement('li')
+      li.innerHTML = `<span>${esc(h.name)}</span><small>${esc(h.detail)}</small>`
+      li.onclick = () => goToPlace(h)
+      searchList.append(li)
+    }
+    searchList.hidden = !searchHits.length
+  }
+
+  searchBox.addEventListener('input', () => {
+    clearTimeout(searchTimer)
+    const q = searchBox.value.trim()
+    if (q.length < 2) {
+      searchHits = []
+      return showHits()
+    }
+    searchTimer = setTimeout(async () => {
+      const pov = world?.pointOfView()
+      const near = pov && pov.altitude < 1.2 ? `&lat=${pov.lat}&lng=${pov.lng}` : ''
+      try {
+        searchHits = await api(`/api/geo/busca?q=${encodeURIComponent(q)}${near}`)
+      } catch {
+        searchHits = []
+        searchList.innerHTML = '<li><small>Busca fora do ar agora.</small></li>'
+        searchList.hidden = false
+        return
+      }
+      if (searchBox.value.trim() === q) showHits()
+      if (!searchHits.length) {
+        searchList.innerHTML = '<li><small>Nada encontrado.</small></li>'
+        searchList.hidden = false
+      }
+    }, 350)
+  })
+  searchBox.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && searchHits[0]) goToPlace(searchHits[0])
+    if (e.key === 'Escape') searchList.hidden = true
+  })
+
   function setLayer(layer, on) {
     state.layers[layer] = on
     const box = document.querySelector(`[data-layer="${layer}"]`)
@@ -782,6 +1157,10 @@
         setLayer('radios', true)
         state.focusLayer = 'radios'
         await refresh('radios')
+      }
+      if (event.satGroup) {
+        state.satGroup = event.satGroup
+        $('sat-group').value = event.satGroup
       }
       if (event.layer) {
         setLayer(event.layer, true)
