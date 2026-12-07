@@ -34,6 +34,8 @@ export const WEATHER: Record<number, [string, string]> = {
 
 export interface Weather {
   city: string
+  lat: number
+  lng: number
   now: { temp: number; feels: number; humidity: number; wind: number; desc: string; icon: string }
   days: { date: string; min: number; max: number; rain: number; desc: string; icon: string }[]
 }
@@ -51,6 +53,8 @@ export function weather(cityName: string): Promise<Weather | null> {
     const [desc, icon] = WEATHER[w.current.weather_code] ?? ['tempo variável', '🌡️']
     return {
       city: place.name,
+      lat: place.lat,
+      lng: place.lng,
       now: {
         temp: Math.round(w.current.temperature_2m),
         feels: Math.round(w.current.apparent_temperature),

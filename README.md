@@ -54,7 +54,7 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 
 **Abas, etapa 2: Painel do dia e Notas.**
 
-- **Painel**: saudação, clima com previsão de 5 dias (Open-Meteo), dólar, euro, bitcoin e ethereum (AwesomeAPI), card **Seu PC** (atualiza a cada 5 s: processador, memória, temperatura do processador (exata com o LibreHardwareMonitor aberto, aproximada sem ele), placa de vídeo NVIDIA com VRAM e temperatura, discos, apps que mais usam memória, rede, bateria e sistema), e as manchetes do Brasil (Google Notícias). Atualiza sozinho a cada 2 min. No chat: "como tá o PC?", "quanto tá o dólar?", "quais as notícias?", "notícias do Flamengo".
+- **Painel**: saudação, clima com previsão de 5 dias (Open-Meteo), dólar, euro, bitcoin e ethereum (AwesomeAPI), card **Seu PC** (atualiza a cada 5 s: processador, memória, temperatura do processador (exata com o LibreHardwareMonitor aberto, aproximada sem ele), placa de vídeo NVIDIA com VRAM e temperatura, discos, apps que mais usam memória, rede, bateria e sistema), e as manchetes do Brasil (Google Notícias). Card **Mapa do tempo** com o mapa animado do Windy (vento, chuva, nuvens, temperatura, radar), centrado na sua cidade; dá para esconder. Atualiza sozinho a cada 2 min. No chat: "mostra o mapa de chuva", "como tá o PC?", "quanto tá o dólar?", "quais as notícias?", "notícias do Flamengo".
 - **Notas**: lista com busca, editor que salva sozinho (ou `Ctrl+S`), prévia formatada (títulos, listas, negrito, caixinhas `- [ ]`), nova nota e apagar (pede um segundo clique). São os mesmos arquivos que o Kairos anota em `Documentos\Kairos\Notas`.
 
 **Abas, etapa 3: Câmeras ao vivo.**

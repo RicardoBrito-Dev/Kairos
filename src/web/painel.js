@@ -115,6 +115,81 @@
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Mapa do tempo (embed grátis do Windy, sem chave)
+  // -------------------------------------------------------------------------
+
+  const windy = { lat: -15, lng: -50, zoom: 4, layer: 'wind', hidden: false, loadedSrc: '' }
+  try {
+    windy.hidden = localStorage.getItem('kairos.windyHidden') === '1'
+  } catch {
+    /* sem armazenamento: começa aberto */
+  }
+
+  function windySrc() {
+    const p = new URLSearchParams({
+      lat: windy.lat.toFixed(3),
+      lon: windy.lng.toFixed(3),
+      detailLat: windy.lat.toFixed(3),
+      detailLon: windy.lng.toFixed(3),
+      zoom: String(windy.zoom),
+      level: 'surface',
+      overlay: windy.layer,
+      product: windy.layer === 'radar' ? 'radar' : 'ecmwf',
+      menu: '',
+      message: 'true',
+      marker: 'true',
+      calendar: 'now',
+      pressure: '',
+      type: 'map',
+      location: 'coordinates',
+      detail: '',
+      metricWind: 'km/h',
+      metricTemp: '°C',
+      radarRange: '-1'
+    })
+    return `https://embed.windy.com/embed2.html?${p}`
+  }
+
+  function renderWindy() {
+    const frame = $('windy-frame')
+    $('windy-toggle').textContent = windy.hidden ? 'Mostrar' : 'Esconder'
+    $('card-windy').classList.toggle('collapsed', windy.hidden)
+    document.querySelectorAll('#windy-layers button').forEach((b) => b.classList.toggle('on', b.dataset.layer === windy.layer))
+    if (windy.hidden) {
+      frame.innerHTML = ''
+      windy.loadedSrc = ''
+      return
+    }
+    const src = windySrc()
+    if (src === windy.loadedSrc) return
+    windy.loadedSrc = src
+    frame.innerHTML = ''
+    const f = document.createElement('iframe')
+    f.src = src
+    f.title = 'Mapa do tempo (Windy)'
+    f.loading = 'lazy'
+    f.allow = 'fullscreen'
+    frame.append(f)
+  }
+
+  document.querySelectorAll('#windy-layers button').forEach((b) => {
+    b.onclick = () => {
+      windy.layer = b.dataset.layer
+      if (windy.hidden) windy.hidden = false
+      renderWindy()
+    }
+  })
+  $('windy-toggle').onclick = () => {
+    windy.hidden = !windy.hidden
+    try {
+      localStorage.setItem('kairos.windyHidden', windy.hidden ? '1' : '0')
+    } catch {
+      /* ignora */
+    }
+    renderWindy()
+  }
+
   function renderNews(list, error) {
     if (!list?.length) return body('card-news', `<p class="muted">Não consegui as notícias${error ? ` (${esc(error)})` : ''}.</p>`)
     body(
@@ -135,6 +210,13 @@
       userName = d.user
       greeting(userName)
       renderWeather(d.weather, d.city, d.errors?.weather)
+      // O mapa abre na cidade do clima (só na primeira vez: depois respeita o que a pessoa escolheu).
+      if (d.weather && !windy.custom) {
+        windy.lat = d.weather.lat
+        windy.lng = d.weather.lng
+        windy.zoom = 7
+      }
+      renderWindy()
       renderQuotes(d.quotes, d.errors?.quotes)
       renderPc(d.pc)
       renderNews(d.news, d.errors?.news)
@@ -165,6 +247,21 @@
     },
     refresh() {
       if (document.querySelector('[data-view="painel"]').classList.contains('active')) refresh()
+    },
+    /** Pedido vindo do Kairos (ferramenta mapa_do_tempo). */
+    handle(event) {
+      if (!event.windy) return
+      const names = { vento: 'wind', chuva: 'rain', nuvens: 'clouds', temperatura: 'temp', radar: 'radar' }
+      windy.layer = names[event.windy.layer] ?? windy.layer
+      if (typeof event.windy.lat === 'number') {
+        windy.lat = event.windy.lat
+        windy.lng = event.windy.lng
+        windy.zoom = 7
+        windy.custom = true
+      }
+      windy.hidden = false
+      renderWindy()
+      $('card-windy').scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
   }
 })()

@@ -97,6 +97,21 @@
               <section class="card weather" id="card-weather"><h3>Clima</h3><div class="card-body">Carregando…</div></section>
               <section class="card quotes" id="card-quotes"><h3>Cotações</h3><div class="card-body">Carregando…</div></section>
               <section class="card pc" id="card-pc"><h3>Seu PC</h3><div class="card-body">Carregando…</div></section>
+              <section class="card windy-card" id="card-windy">
+                <div class="card-top">
+                  <h3>Mapa do tempo</h3>
+                  <div class="seg" id="windy-layers">
+                    <button data-layer="wind" class="on">Vento</button>
+                    <button data-layer="rain">Chuva</button>
+                    <button data-layer="clouds">Nuvens</button>
+                    <button data-layer="temp">Temperatura</button>
+                    <button data-layer="radar">Radar</button>
+                  </div>
+                  <button class="ghost small-btn" id="windy-toggle" type="button">Esconder</button>
+                </div>
+                <div class="windy-frame" id="windy-frame"></div>
+                <small class="credit">Mapa: <a href="https://www.windy.com" target="_blank" rel="noopener">windy.com</a></small>
+              </section>
               <section class="card news" id="card-news"><h3>Notícias</h3><div class="card-body">Carregando…</div></section>
             </div>
           </div>

@@ -19,6 +19,7 @@ const STEP_LABELS = {
   previsao_do_tempo: 'Consultando o clima',
   globo: 'Olhando o globo',
   cotacoes: 'Vendo as cotações',
+  mapa_do_tempo: 'Abrindo o mapa do tempo',
   cameras: 'Abrindo as câmeras',
   ultimas_noticias: 'Lendo as notícias',
   pesquisar_web: 'Pesquisando na web',
@@ -296,6 +297,7 @@ events.onmessage = (e) => {
     openTab(event.tab)
     if (event.tab === 'globo') window.KairosGlobe?.handle(event)
     if (event.tab === 'cameras') window.KairosCameras?.handle(event)
+    if (event.tab === 'painel') window.KairosPainel?.handle(event)
   } else if (event.type === 'learn') {
     toast(`🧠 Aprendi: ${event.facts.join('; ')}`)
     refreshFacts(event.facts)
