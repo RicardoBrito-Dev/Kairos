@@ -77,6 +77,10 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 - Na primeira vez, o Windows pode perguntar se o Node.js pode usar a rede: permita em "Redes privadas".
 - Fora de casa: com o Tailscale instalado no PC e no celular, aparece também o endereço do Tailscale na janela.
 
+**Meus filmes e torrent (aba TV → 📁 Meus filmes).** Os vídeos das suas pastas tocam no PC, no celular e na TV LG (botão **📺 Na TV**), com legenda `.srt` automática quando tiver um arquivo com o mesmo nome do filme. Ponha as pastas em `KAIROS_FILMES` no `.env` (várias separadas por `;`, ex.: `KAIROS_FILMES=D:\Filmes;E:\Séries`). No chat: "coloca o Nosferatu", "passa o Nosferatu na TV".
+Torrent: cole um link magnet (ou de um arquivo .torrent) e o filme começa a tocar enquanto baixa; o que baixa vai para a pasta `Torrents` dentro da primeira pasta de filmes e depois aparece na biblioteca. Na primeira vez, rode `npm install` na pasta do Kairos (instala o pacote `webtorrent`) e reinicie. **Use só conteúdo legal**: filmes em domínio público, Creative Commons (como os da Blender) ou arquivos seus.
+Formatos: MP4 toca em todo lugar. MKV e AVI às vezes não tocam no navegador nem na TV (aparecem com a etiqueta do formato); nesse caso, converta para MP4.
+
 **Favoritos.** Estrela ☆ em canais, filmes, rádios (no player e na ficha do globo) e câmeras. Aparecem na seção ⭐ Favoritos da TV, no grupo ⭐ Favoritas das Câmeras e numa lista embaixo do player de rádio (mesmo sem nada tocando). Ficam em `%APPDATA%\kairos\favoritos.json`. No chat: "quais são meus favoritos?", "toca minha rádio favorita", "coloca meu canal favorito".
 
 **Lembretes e alarmes.** "Me lembra às 18h de mandar o beat pro cliente", "me avisa daqui 20 minutos", "me acorda amanhã às 7" (alarme com som até você dispensar), "todo dia às 9 me lembra de postar o corte". Também pelo card **Lembretes e alarmes** no Painel. Na hora aparece um aviso na janela (PC e celular com a página aberta, com botão Adiar 10 min) e uma notificação do Windows. Se o PC estava desligado, avisa quando o Kairos abrir (até 12 h depois). Ficam em `%APPDATA%\kairos\lembretes.json`.

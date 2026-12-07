@@ -100,7 +100,7 @@
     const slot = $('tv-fav')
     slot.innerHTML = ''
     const p = state.playing
-    if (p && window.KairosFavs) slot.append(window.KairosFavs.star(p.kind === 'channel' ? 'canal' : 'filme', p.item, p.kind === 'channel' ? p.item.name : p.item.title))
+    if (p && p.kind !== 'local' && window.KairosFavs) slot.append(window.KairosFavs.star(p.kind === 'channel' ? 'canal' : 'filme', p.item, p.kind === 'channel' ? p.item.name : p.item.title))
   }
 
   function loadHls() {
@@ -118,6 +118,7 @@
 
   /** Tenta os links do canal em ordem; se um não abrir, vai para o próximo. */
   async function playChannel(channel) {
+    $('tv-cast').hidden = true
     // Parar a rádio, para não tocarem as duas juntas.
     window.KairosRadio?.stop()
     clearMedia()
@@ -197,6 +198,7 @@
   }
 
   function playMovie(movie) {
+    $('tv-cast').hidden = true
     window.KairosRadio?.stop()
     clearMedia()
     state.playing = { kind: 'movie', item: movie }
@@ -210,7 +212,152 @@
     placeStage()
   }
 
+  // -------------------------------------------------------------------------
+  // Meus filmes e torrent
+  // -------------------------------------------------------------------------
+
+  const fmtSize = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1).replace('.', ',')} GB` : `${Math.round(n / 1e6)} MB`)
+  let mine = []
+  let mineLoaded = false
+
+  /** Toca um vídeo do Kairos (arquivo da pasta ou torrent) no player, com legenda se tiver. */
+  function playFile({ title, sub, src, vtt, cast }) {
+    window.KairosRadio?.stop()
+    clearMedia()
+    state.playing = { kind: 'local', item: { title }, cast }
+    setInfo(title, sub)
+    $('tv-status').textContent = ''
+    video = document.createElement('video')
+    video.controls = true
+    video.autoplay = true
+    video.playsInline = true
+    video.src = src
+    if (vtt) {
+      const t = document.createElement('track')
+      t.kind = 'subtitles'
+      t.srclang = 'pt'
+      t.label = 'Português'
+      t.src = vtt
+      t.default = true
+      video.append(t)
+    }
+    video.onerror = () => ($('tv-status').textContent = 'O navegador não conseguiu tocar esse formato (MKV/AVI às vezes não vão). Tente "📺 Na TV" ou converta para MP4.')
+    $('tv-media').append(video)
+    $('tv-cast').hidden = !cast
+    placeStage()
+  }
+
+  function playLocal(m) {
+    playFile({
+      title: m.title,
+      sub: [m.year, m.folder, fmtSize(m.size)].filter(Boolean).join(' · '),
+      src: `/api/midia/arquivo?id=${encodeURIComponent(m.id)}&token=${TOKEN}`,
+      vtt: m.subtitle ? `/api/midia/legenda?id=${encodeURIComponent(m.id)}&token=${TOKEN}` : '',
+      cast: { kind: 'arquivo', id: m.id, ext: m.ext }
+    })
+  }
+
+  $('tv-cast').onclick = async () => {
+    const c = state.playing?.cast
+    if (!c) return
+    $('tv-status').textContent = 'Mandando para a TV…'
+    try {
+      const r = await window.KairosApi('/api/midia/tv', { method: 'POST', body: JSON.stringify(c) }).then((x) => x.json())
+      if (r.error) throw new Error(r.error)
+      video?.pause()
+      $('tv-status').textContent = 'Abrindo na TV (no navegador dela). MP4 toca direto; MKV pode não abrir na TV.'
+    } catch (e) {
+      $('tv-status').textContent = `Não deu: ${e.message}`
+    }
+  }
+
+  function mineCard(m) {
+    const card = document.createElement('button')
+    card.className = 'movie-card mine-card'
+    card.title = m.file
+    card.innerHTML = `<span class="poster mine-poster"><span>🎬</span>${m.subtitle ? '<i class="pt-badge">LEG</i>' : ''}${m.playable ? '' : '<i class="fmt-badge">' + esc(m.ext.slice(1).toUpperCase()) + '</i>'}</span><b>${esc(m.title)}</b><small>${esc([m.year, fmtSize(m.size)].filter(Boolean).join(' · '))}</small>`
+    card.onclick = () => playLocal(m)
+    return card
+  }
+
+  function renderMine() {
+    const q = $('mine-q').value.trim().toLowerCase()
+    const grid = $('mine-grid')
+    grid.innerHTML = ''
+    const list = mine.filter((m) => !q || `${m.title} ${m.file} ${m.folder}`.toLowerCase().includes(q))
+    for (const m of list.slice(0, 300)) grid.append(mineCard(m))
+    if (!list.length) grid.innerHTML = `<p class="muted small">${mine.length ? 'Nada com essa busca.' : 'Nenhum filme ainda.'}</p>`
+  }
+
+  async function loadMine(refresh = false) {
+    try {
+      const d = await api(`/api/midia${refresh ? '?atualizar=1' : ''}`)
+      mine = d.list ?? []
+      mineLoaded = true
+      $('mine-where').textContent = d.dirs?.length ? `(${d.dirs.join(', ')})` : '(ponha a pasta dos seus filmes em KAIROS_FILMES no .env)'
+      renderMine()
+      $('tor-hint').dataset.ready = d.torrent ? '1' : ''
+      if (!d.torrent) $('tor-hint').textContent = 'Para tocar torrent, rode uma vez na pasta do Kairos: npm install webtorrent (e reinicie). Use só conteúdo legal: domínio público, Creative Commons ou arquivos seus.'
+    } catch (e) {
+      $('mine-grid').innerHTML = `<p class="muted small">Erro: ${esc(e.message)}</p>`
+    }
+  }
+  $('mine-q').oninput = renderMine
+  $('mine-refresh').onclick = () => loadMine(true)
+
+  let torTimer = null
+  async function loadTorrents() {
+    clearTimeout(torTimer)
+    const d = await api('/api/midia/torrents').catch(() => null)
+    const list = d?.list ?? []
+    const box = $('tor-list')
+    box.innerHTML = list
+      .map((t) => {
+        const vids = t.files.filter((f) => f.video).sort((a, b) => b.size - a.size)
+        const speed = t.downloadSpeed ? ` · ${(t.downloadSpeed / 1e6).toFixed(1).replace('.', ',')} MB/s` : ''
+        const eta = t.timeRemaining > 0 && t.progress < 100 ? ` · falta ~${Math.ceil(t.timeRemaining / 60)} min` : ''
+        return `<li><div class="tor-main"><b>${esc(t.name)}</b><small>${t.ready ? `${t.progress}%${speed} · ${t.peers} conexões${eta}` : 'procurando quem tem o arquivo…'}${t.error ? ` · ${esc(t.error)}` : ''}</small><span class="tor-bar"><i style="width:${t.progress}%"></i></span></div>
+          ${vids.length ? `<button type="button" class="ghost small-btn" data-play="${esc(t.hash)}" data-file="${vids[0].index}" data-ext="${esc(vids[0].name.slice(vids[0].name.lastIndexOf('.')))}" data-name="${esc(vids[0].name)}">▶ Tocar</button>` : ''}
+          <button type="button" class="ghost small-btn" data-stop="${esc(t.hash)}" title="Parar (o que baixou fica na pasta)">✕</button></li>`
+      })
+      .join('')
+    box.querySelectorAll('[data-play]').forEach((b) => {
+      b.onclick = () =>
+        playFile({
+          title: b.dataset.name.replace(/\.[^.]+$/, ''),
+          sub: 'Torrent (tocando enquanto baixa)',
+          src: `/api/midia/torrent?hash=${b.dataset.play}&arquivo=${b.dataset.file}&token=${TOKEN}`,
+          vtt: '',
+          cast: { kind: 'torrent', id: b.dataset.play, arquivo: Number(b.dataset.file), ext: b.dataset.ext }
+        })
+    })
+    box.querySelectorAll('[data-stop]').forEach((b) => {
+      b.onclick = async () => {
+        await window.KairosApi(`/api/midia/torrents?hash=${b.dataset.stop}`, { method: 'DELETE' })
+        loadTorrents()
+      }
+    })
+    if (list.length && state.section === 'meus') torTimer = setTimeout(loadTorrents, 2000)
+  }
+
+  $('tor-form').onsubmit = async (e) => {
+    e.preventDefault()
+    const link = $('tor-link').value.trim()
+    if (!link) return
+    $('tor-hint').textContent = 'Abrindo o torrent…'
+    try {
+      const r = await window.KairosApi('/api/midia/torrents', { method: 'POST', body: JSON.stringify({ link }) }).then((x) => x.json())
+      if (r.error) throw new Error(r.error)
+      $('tor-link').value = ''
+      $('tor-hint').textContent = 'Torrent aberto. Quando aparecer o ▶ Tocar, já dá para assistir enquanto baixa.'
+      loadTorrents()
+    } catch (err) {
+      $('tor-hint').textContent = `Não deu: ${err.message}`
+    }
+  }
+
   function stop() {
+    $('tv-cast').hidden = true
     clearMedia()
     state.playing = null
     state.mini = false
@@ -497,6 +644,11 @@
     $('tv-live').hidden = name !== 'aovivo'
     $('tv-films').hidden = name !== 'filmes'
     $('tv-favs').hidden = name !== 'favoritos'
+    $('tv-mine').hidden = name !== 'meus'
+    if (name === 'meus') {
+      if (!mineLoaded) loadMine()
+      loadTorrents()
+    }
     if (name === 'favoritos') window.KairosFavs?.ready.then(renderFavs)
     if (name === 'filmes' && !state.movies.length) loadMovies()
     if (name === 'filmes' && !state.movieChannels) loadMovieChannels()
@@ -524,6 +676,12 @@
     /** Pedido vindo do Kairos (ferramenta tv). */
     async handle(event) {
       if (event.tv === 'stop') return stop()
+      if (event.localMovie) {
+        showSection('meus')
+        playLocal(event.localMovie)
+        if (event.cast) $('tv-cast').click()
+        return
+      }
       await loadFilters()
       if (event.movie) {
         if (event.genre) state.genre = event.genre

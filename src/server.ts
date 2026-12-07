@@ -4,6 +4,8 @@
 // token aleatório que só a página do Kairos conhece. Sem isso, qualquer site aberto no
 // navegador poderia mandar comandos para o Kairos.
 
+import * as media from './media.ts'
+import { command as tvCommand } from './lgtv.ts'
 import * as content from './trends.ts'
 import { describeRoutine, listRoutines, removeRoutine, runRoutine, startRoutines } from './routines.ts'
 import { cancelTimer, startTimer, timerStatus, type Target } from './sleepTimer.ts'
@@ -170,6 +172,47 @@ async function casaRoute(req: IncomingMessage, res: ServerResponse, url: URL): P
     } catch (e) {
       return json(res, 400, { error: (e as Error).message })
     }
+  }
+  json(res, 404, { error: 'rota desconhecida' })
+}
+
+// ---------------------------------------------------------------------------
+// Meus filmes e torrent
+// ---------------------------------------------------------------------------
+
+async function mediaRoute(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  const path = url.pathname.replace(/^\/api\/midia\/?/, '')
+  const q = (k: string) => url.searchParams.get(k) ?? ''
+  try {
+    if (path === '' && req.method === 'GET')
+      return json(res, 200, { dirs: media.movieDirs(), list: await media.library(q('atualizar') === '1'), torrent: await media.torrentReady() })
+    if (path === 'arquivo' && (req.method === 'GET' || req.method === 'HEAD')) return media.streamFile(req, res, q('id'))
+    if (path === 'legenda' && req.method === 'GET') {
+      const vtt = await media.subtitleVtt(q('id'))
+      if (!vtt) return json(res, 404, { error: 'sem legenda' })
+      res.writeHead(200, { 'Content-Type': 'text/vtt; charset=utf-8' })
+      return void res.end(vtt)
+    }
+    if (path === 'torrents') {
+      if (req.method === 'GET') return json(res, 200, { ready: await media.torrentReady(), list: await media.listTorrents() })
+      if (req.method === 'POST') return json(res, 200, await media.addTorrent(String((await readBody(req)).link ?? '')))
+      if (req.method === 'DELETE') return json(res, 200, { ok: await media.removeTorrent(q('hash')) })
+    }
+    if (path === 'torrent' && (req.method === 'GET' || req.method === 'HEAD')) return await media.streamTorrent(req, res, q('hash'), Number(q('arquivo')) || 0)
+    if (path === 'tv' && req.method === 'POST') {
+      // Liga o servidor da rede de casa (porta do celular), cria um link temporário e abre na TV.
+      const b = await readBody(req)
+      await startLan()
+      if (!lanServer) return json(res, 500, { error: `não consegui abrir a porta da rede (${lanError})` })
+      const ip = lanAddresses().find((a) => a.kind === 'wifi')?.ip
+      if (!ip) return json(res, 500, { error: 'o PC não está numa rede de casa (Wi-Fi/cabo)' })
+      const token = media.castToken(b.kind === 'torrent' ? 'torrent' : 'arquivo', String(b.id ?? ''), Number(b.arquivo) || 0)
+      const link = `http://${ip}:${LAN_PORT}/m/${token}/filme${String(b.ext ?? '.mp4').replace(/[^.\w]/g, '')}`
+      await tvCommand('system.launcher/open', { target: link })
+      return json(res, 200, { link })
+    }
+  } catch (e) {
+    return json(res, 400, { error: (e as Error).message })
   }
   json(res, 404, { error: 'rota desconhecida' })
 }
@@ -350,6 +393,11 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
             '<p>Conectado! Abrindo o Kairos…</p><script>setTimeout(()=>location.replace("/"),400)</script></body>'
         )
       }
+      // Filme mandado para a TV: link temporário (a TV não tem como parear).
+      if (url.pathname.startsWith('/m/')) {
+        if (await media.serveCast(req, res, url.pathname.slice(3).replace(/\/.*$/, ''))) return
+        return json(res, 404, { error: 'link vencido' })
+      }
       if (!isPaired(req)) {
         res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' })
         return void res.end(notPairedPage)
@@ -507,6 +555,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
       const { horario } = await readBody(req)
       return json(res, 200, { briefingTime: setBriefingTime(String(horario ?? '')) })
     }
+    if (url.pathname.startsWith('/api/midia')) return await mediaRoute(req, res, url)
     if (url.pathname.startsWith('/api/casa/')) return await casaRoute(req, res, url)
     if (url.pathname.startsWith('/api/xm')) return await xmRoute(req, res, url)
     if (url.pathname.startsWith('/api/conteudo')) {

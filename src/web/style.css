@@ -939,3 +939,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .ct-badge.tiktok { background: #7cf3e0; }
 .ct-badge.instagram { background: #ff8ad8; }
 .ct-videos li .ct-metrics { color: var(--accent); }
+
+/* ---------- Meus filmes e torrent ---------- */
+.mine-q { width: 100%; max-width: 420px; box-sizing: border-box; background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; margin-bottom: 10px; }
+.mine-poster { display: grid; place-items: center; background: linear-gradient(160deg, #13203a, #070b14); font-size: 34px; }
+.fmt-badge { position: absolute; left: 6px; bottom: 6px; background: rgba(0, 0, 0, 0.7); color: #ffb347; font-style: normal; font-size: 10px; padding: 1px 5px; border-radius: 4px; }
+.tor-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.tor-list li { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.tor-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.tor-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tor-main small { color: var(--muted); font-size: 11px; }
+.tor-bar { height: 4px; background: #13203a; border-radius: 4px; overflow: hidden; }
+.tor-bar i { display: block; height: 100%; background: var(--accent); }
+#tor-form input { flex: 1; min-width: 0; }

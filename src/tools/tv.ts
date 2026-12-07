@@ -3,6 +3,7 @@
 import { geocode } from '../geo.ts'
 import { CATEGORIES, GENRES, searchChannels, searchMovies } from '../tv.ts'
 import { emitUi, hasUi } from '../ui.ts'
+import { library, movieDirs } from '../media.ts'
 import { choice, normalize, text, tool } from './tool.ts'
 
 /** "notícias" → news, "esportes" → sports… (pelo nome em português da categoria). */
@@ -15,13 +16,24 @@ export const tv = tool(
   'tv',
   'TV ao vivo (canais públicos e gratuitos do mundo todo, lista iptv-org) e filmes grátis em domínio público (Internet Archive). Coloca um canal por nome, categoria ("notícias", "esportes", "filmes", "infantil") ou país, ou um filme por nome ou gênero (terror, faroeste, ficção, comédia…). Canais pagos (Globo ao vivo, SporTV, HBO) não existem aqui.',
   {
-    acao: choice('O que fazer', ['canal', 'filme', 'parar']),
+    acao: choice('O que fazer. meu_filme = um filme da pasta do usuário (os dele, não da internet).', ['canal', 'filme', 'meu_filme', 'parar']),
     busca: text('Nome do canal ou filme, categoria ou gênero (ex.: "notícias", "TV Cultura", "terror", "Nosferatu")'),
-    pais: text('Opcional, para canais: país (ex.: "Brasil", "Japão")')
+    pais: text('Opcional, para canais: país (ex.: "Brasil", "Japão")'),
+    onde: choice('meu_filme: tocar no PC (padrão) ou mandar para a TV LG', ['pc', 'tv'])
   },
   ['acao'],
-  async ({ acao, busca, pais }) => {
+  async ({ acao, busca, pais, onde }) => {
     if (!hasUi()) return 'A TV aparece na interface do Kairos (npm run app).'
+    if (acao === 'meu_filme') {
+      if (!movieDirs().length) return 'Ainda não sei onde ficam seus filmes: ponha a pasta em KAIROS_FILMES no .env.'
+      const all = await library()
+      const q = normalize(String(busca ?? ''))
+      const words = q.split(' ').filter((w) => w.length > 1)
+      const hit = all.find((m) => normalize(m.title) === q) ?? all.find((m) => words.every((w) => normalize(`${m.title} ${m.file}`).includes(w)))
+      if (!hit) return `Não achei "${busca}" nos seus filmes (${all.length} na pasta). Alguns: ${all.slice(0, 8).map((m) => m.title).join(', ')}.`
+      emitUi({ tab: 'tv', localMovie: hit, cast: onde === 'tv' })
+      return onde === 'tv' ? `Mandando ${hit.title} para a TV.` : `Tocando ${hit.title}.`
+    }
     if (acao === 'parar') {
       emitUi({ tab: '', tv: 'stop' })
       return 'TV desligada.'

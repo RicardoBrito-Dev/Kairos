@@ -259,6 +259,7 @@
                 <button data-section="aovivo" class="on">📺 Ao vivo</button>
                 <button data-section="filmes">🎬 Filmes</button>
                 <button data-section="favoritos">⭐ Favoritos</button>
+                <button data-section="meus">📁 Meus filmes</button>
               </div>
               <small class="credit">Canais públicos e gratuitos (iptv-org) · filmes em domínio público (Internet Archive)</small>
             </div>
@@ -279,6 +280,19 @@
               <div class="tv-grid fav-grid" id="tv-fav-channels"></div>
               <h4 id="tv-fav-movies-title">Filmes</h4>
               <div class="movie-grid fav-grid" id="tv-fav-movies"></div>
+            </section>
+            <section class="tv-section tv-mine" id="tv-mine" hidden>
+              <div class="films-block">
+                <h4>🧲 Torrent <small>cole um link magnet ou .torrent: começa a tocar enquanto baixa</small></h4>
+                <form class="tv-filters" id="tor-form"><input id="tor-link" type="text" placeholder="magnet:?xt=urn:btih:…" /><button type="submit" class="ghost small-btn">▶ Abrir</button></form>
+                <p class="muted small" id="tor-hint">Use só conteúdo legal: filmes em domínio público, Creative Commons (ex.: os filmes da Blender) ou arquivos seus.</p>
+                <ul class="tor-list" id="tor-list"></ul>
+              </div>
+              <div class="films-block">
+                <h4>📁 Na sua pasta <small id="mine-where"></small> <button type="button" class="ghost small-btn" id="mine-refresh">Atualizar</button></h4>
+                <input id="mine-q" type="search" placeholder="Buscar nos seus filmes…" class="mine-q" />
+                <div class="movie-grid mine-grid" id="mine-grid"></div>
+              </div>
             </section>
             <section class="tv-section tv-films" id="tv-films" hidden>
               <div class="films-block">
@@ -460,6 +474,7 @@
       <header>
         <div><b id="tv-title"></b><small id="tv-sub"></small></div>
         <span id="tv-fav"></span>
+        <button class="ghost small-btn" id="tv-cast" type="button" hidden title="Tocar na TV LG">📺 Na TV</button>
         <button class="ghost small-btn" id="tv-mini-btn" type="button">⤡ Canto</button>
         <button class="ghost small-btn" id="tv-close" type="button">✕</button>
       </header>
