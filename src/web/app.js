@@ -18,6 +18,10 @@ const STEP_LABELS = {
   data_e_hora: 'Vendo a hora',
   previsao_do_tempo: 'Consultando o clima',
   globo: 'Olhando o globo',
+  lembretes: 'Mexendo nos lembretes',
+  resumo_do_dia: 'Montando o resumo do dia',
+  futebol: 'Vendo os jogos',
+  detetive_do_pc: 'Investigando o PC',
   cotacoes: 'Vendo as cotações',
   radio: 'Procurando a rádio',
   tv: 'Procurando na TV',
@@ -299,6 +303,8 @@ events.onmessage = (e) => {
     if (event.player === 'stop') window.KairosRadio?.stop()
     if (event.tv === 'stop') window.KairosTv?.handle(event)
     if (event.radio) window.KairosRadio?.play(event.radio)
+    if (event.reminder) window.KairosReminders?.show(event.reminder)
+    if (event.reminders) window.KairosReminders?.load()
     if (!event.tab) return
     openTab(event.tab)
     if (event.tab === 'globo') window.KairosGlobe?.handle(event)

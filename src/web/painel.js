@@ -230,6 +230,29 @@
 
   $('painel-refresh').onclick = refresh
 
+  function showBriefing(text) {
+    const card = $('card-briefing')
+    card.hidden = false
+    card.querySelector('.card-body').innerHTML = text
+      .split('\n')
+      .map((l) => `<p>${esc(l)}</p>`)
+      .join('')
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  $('painel-briefing').onclick = async () => {
+    const b = $('painel-briefing')
+    b.disabled = true
+    try {
+      const d = await (await window.KairosApi('/api/briefing')).json()
+      showBriefing(d.text ?? 'Não consegui montar o resumo.')
+    } catch (e) {
+      showBriefing(`Não consegui montar o resumo: ${e.message}`)
+    } finally {
+      b.disabled = false
+    }
+  }
+
   window.KairosPainel = {
     activate() {
       refresh()
@@ -250,6 +273,7 @@
     },
     /** Pedido vindo do Kairos (ferramenta mapa_do_tempo). */
     handle(event) {
+      if (event.briefing) return showBriefing(event.briefing)
       if (!event.windy) return
       const names = { vento: 'wind', chuva: 'rain', nuvens: 'clouds', temperatura: 'temp', radar: 'radar' }
       windy.layer = names[event.windy.layer] ?? windy.layer

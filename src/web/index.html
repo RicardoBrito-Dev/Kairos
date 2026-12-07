@@ -131,10 +131,35 @@
                 <h2 id="painel-greeting">Olá</h2>
                 <p id="painel-date"></p>
               </div>
-              <button class="ghost small-btn" id="painel-refresh" type="button">Atualizar</button>
+              <div class="painel-actions">
+                <button class="ghost small-btn" id="painel-briefing" type="button">☀️ Resumo do dia</button>
+                <button class="ghost small-btn" id="painel-refresh" type="button">Atualizar</button>
+              </div>
             </header>
             <div class="cards">
+              <section class="card briefing" id="card-briefing" hidden><h3>Resumo do dia</h3><div class="card-body"></div></section>
               <section class="card weather" id="card-weather"><h3>Clima</h3><div class="card-body">Carregando…</div></section>
+              <section class="card reminders" id="card-reminders">
+                <h3>Lembretes e alarmes</h3>
+                <ul class="rem-list" id="rem-list"><li class="muted">Carregando…</li></ul>
+                <form class="rem-form" id="rem-form">
+                  <input id="rem-text" type="text" maxlength="200" placeholder="Lembrar de…" required />
+                  <input id="rem-when" type="datetime-local" required />
+                  <select id="rem-repeat">
+                    <option value="nao">Uma vez</option>
+                    <option value="diario">Todo dia</option>
+                    <option value="dias_uteis">Seg a sex</option>
+                    <option value="semanal">Toda semana</option>
+                  </select>
+                  <label class="rem-alarm"><input id="rem-alarm" type="checkbox" /> ⏰ Alarme</label>
+                  <button class="ghost small-btn" type="submit">Adicionar</button>
+                </form>
+                <div class="rem-briefing">
+                  <label>☀️ Resumo automático todo dia às <input id="rem-briefing-time" type="time" /></label>
+                  <button class="ghost small-btn" id="rem-briefing-save" type="button">Salvar</button>
+                </div>
+                <p class="muted small" id="rem-hint"></p>
+              </section>
               <section class="card quotes" id="card-quotes"><h3>Cotações</h3><div class="card-body">Carregando…</div></section>
               <section class="card pc" id="card-pc"><h3>Seu PC</h3><div class="card-body">Carregando…</div></section>
               <section class="card windy-card" id="card-windy">
@@ -332,11 +357,22 @@
     </div>
 
     <div class="toast" id="toast" role="status"></div>
+    <div class="reminder-pop" id="reminder-pop" hidden role="alertdialog" aria-live="assertive">
+      <div class="reminder-box">
+        <h2 id="reminder-title">🔔 Lembrete</h2>
+        <p id="reminder-text"></p>
+        <div class="reminder-actions">
+          <button class="ghost" id="reminder-snooze" type="button">Adiar 10 min</button>
+          <button class="primary" id="reminder-ok" type="button">OK</button>
+        </div>
+      </div>
+    </div>
     <script src="app.js"></script>
     <script src="favs.js"></script>
     <script src="radio.js"></script>
     <script src="orbit.js"></script>
     <script src="globe.js"></script>
+    <script src="lembretes.js"></script>
     <script src="painel.js"></script>
     <script src="notas.js"></script>
     <script src="cameras.js"></script>

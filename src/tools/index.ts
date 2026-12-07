@@ -16,10 +16,16 @@ import { favoritos } from './favoritos.ts'
 import { cotacoes, ultimasNoticias } from './painel.ts'
 import { mapaDoTempo } from './mapaTempo.ts'
 import { energia, executarPowershell, statusDoPc } from './sistema.ts'
+import { lembretes, resumoDoDia } from './lembretes.ts'
+import { detetiveDoPc } from './detetive.ts'
+import { futebol } from './futebol.ts'
 
 export const TOOLS: Tool[] = [
   dataEHora,
   previsaoDoTempo,
+  lembretes,
+  resumoDoDia,
+  futebol,
   globo,
   cameras,
   radio,
@@ -38,6 +44,7 @@ export const TOOLS: Tool[] = [
   esquecer,
   oQueSei,
   statusDoPc,
+  detetiveDoPc,
   energia,
   executarPowershell
 ]

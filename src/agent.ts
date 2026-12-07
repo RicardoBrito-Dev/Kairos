@@ -32,7 +32,10 @@ function systemPrompt(): string {
     'Ações arriscadas (desligar, reiniciar, comandos do PowerShell) pedem confirmação ao usuário automaticamente: só chame a ferramenta, não pergunte antes.',
     'Se o usuário recusar uma ação, não tente de novo de outro jeito.',
     'Para informação da internet: pesquisar_web e, se faltar o detalhe, ler_pagina num dos links. Se mesmo assim não achar, diga que não encontrou; nunca invente arquivos, caminhos ou comandos.',
-    'Terremotos, Estação Espacial (ISS), queimadas/tempestades/vulcões (eventos da NASA), aviões no céu ou "mostra tal lugar no globo": use globo, nunca pesquisar_web.',
+    'Terremotos, Estação Espacial (ISS), queimadas/tempestades/vulcões (eventos da NASA), aviões no céu, satélites, furacões, lançamentos de foguete, cabos submarinos, dia/noite ou "mostra tal lugar no globo": use globo, nunca pesquisar_web.',
+    'Lembrete ou alarme com horário ("me lembra às 18h de…", "me avisa daqui 20 min", "me acorda às 7"): lembretes. Resumo do dia/briefing: resumo_do_dia.',
+    'Futebol (próximo jogo, resultado, jogos de hoje): futebol, antes de pesquisar_web.',
+    'O que aconteceu com o PC (por que reiniciou, desligou sozinho, travou, tela azul): detetive_do_pc.',
     'Favoritos ("meu canal favorito", "minha rádio favorita", "meus favoritos"): favoritos.',
     'TV ao vivo e filmes grátis ("coloca um canal de notícias", "um filme de terror", "desliga a TV"): tv.',
     'Rádio ("toca uma rádio de jazz", "rádio do Japão", "para a rádio"): radio.',
@@ -40,9 +43,9 @@ function systemPrompt(): string {
     'Dólar, euro, bitcoin: cotacoes. Notícias e manchetes: ultimas_noticias (antes de pesquisar_web).',
     `As notas ficam em ${notesDir()}.`,
     city ? `A cidade padrão do usuário é ${city}.` : '',
-    'Quando o usuário pedir para lembrar algo, use lembrar; para esquecer, esquecer; "o que você sabe de mim", o_que_sei.',
+    'Fato sobre o usuário para guardar ("lembra que eu…", "guarda que meu…"): lembrar; para esquecer, esquecer; "o que você sabe de mim", o_que_sei. Com horário é lembrete (lembretes), não lembrar.',
     facts.length ? `O que você sabe sobre o usuário (use com naturalidade quando ajudar, sem listar nem anunciar que lembrou):\n- ${facts.join('\n- ')}` : '',
-    `Agora é ${new Date().toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'short' })}.`,
+    `Agora é ${new Date().toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'short' })} (${new Date().toLocaleDateString('sv-SE')}).`,
     `Seu conhecimento de treino é mais antigo que a data de hoje. Para "último", "atual", "mais recente" ou "este ano", considere que estamos em ${new Date().getFullYear()}: pesquise sem colocar um ano antigo na consulta e confie nos resultados mais novos, não na sua memória.`
   ]
     .filter(Boolean)

@@ -4,6 +4,8 @@
 // token aleatório que só a página do Kairos conhece. Sem isso, qualquer site aberto no
 // navegador poderia mandar comandos para o Kairos.
 
+import { addReminder, briefing, briefingTime, listReminders, parseWhen, removeReminders, setBriefingTime, snooze, startReminders, type Repeat } from './reminders.ts'
+import { teamToday } from './sports.ts'
 import { cableInfo, cables, launches, satellites, searchPlaces, storms } from './space.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -357,6 +359,30 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
     }
     if (req.method === 'DELETE' && url.pathname === '/api/cameras') return json(res, 200, { ok: removeUserCamera(url.searchParams.get('id') ?? '') })
     if (url.pathname.startsWith('/api/notas')) return await notesRoute(req, res, url)
+    if (url.pathname === '/api/lembretes') {
+      if (req.method === 'GET') return json(res, 200, { items: listReminders(), briefingTime: briefingTime(), ntfy: Boolean(process.env.KAIROS_NTFY?.trim()) })
+      if (req.method === 'POST') {
+        const { texto, quando, repetir, alarme } = await readBody(req)
+        const at = parseWhen(String(quando ?? ''))
+        if (!at) return json(res, 400, { error: 'Horário inválido.' })
+        try {
+          return json(res, 200, addReminder(String(texto ?? ''), at, (String(repetir ?? 'nao') as Repeat), alarme === true))
+        } catch (e) {
+          return json(res, 400, { error: (e as Error).message })
+        }
+      }
+      if (req.method === 'DELETE') return json(res, 200, { removed: removeReminders(url.searchParams.get('id') ?? '').length })
+    }
+    if (req.method === 'POST' && url.pathname === '/api/lembretes/adiar') {
+      const { id, minutos } = await readBody(req)
+      const r = snooze(String(id ?? ''), Number(minutos) || 10)
+      return r ? json(res, 200, r) : json(res, 404, { error: 'lembrete não encontrado' })
+    }
+    if (req.method === 'POST' && url.pathname === '/api/lembretes/briefing') {
+      const { horario } = await readBody(req)
+      return json(res, 200, { briefingTime: setBriefingTime(String(horario ?? '')) })
+    }
+    if (req.method === 'GET' && url.pathname === '/api/briefing') return json(res, 200, { text: await briefing(teamToday) })
     if (req.method === 'GET' && url.pathname.startsWith('/api/geo/')) {
       try {
         return json(res, 200, await geoRoute(url))
@@ -392,6 +418,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
 }
 
 const server = createServer((req, res) => handle(req, res, false))
+// Relógio dos lembretes, alarmes e briefing automático.
+startReminders()
 
 // ---------------------------------------------------------------------------
 // Modo celular

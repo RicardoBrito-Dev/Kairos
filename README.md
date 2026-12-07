@@ -79,6 +79,16 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 
 **Favoritos.** Estrela ☆ em canais, filmes, rádios (no player e na ficha do globo) e câmeras. Aparecem na seção ⭐ Favoritos da TV, no grupo ⭐ Favoritas das Câmeras e numa lista embaixo do player de rádio (mesmo sem nada tocando). Ficam em `%APPDATA%\kairos\favoritos.json`. No chat: "quais são meus favoritos?", "toca minha rádio favorita", "coloca meu canal favorito".
 
+**Lembretes e alarmes.** "Me lembra às 18h de mandar o beat pro cliente", "me avisa daqui 20 minutos", "me acorda amanhã às 7" (alarme com som até você dispensar), "todo dia às 9 me lembra de postar o corte". Também pelo card **Lembretes e alarmes** no Painel. Na hora aparece um aviso na janela (PC e celular com a página aberta, com botão Adiar 10 min) e uma notificação do Windows. Se o PC estava desligado, avisa quando o Kairos abrir (até 12 h depois). Ficam em `%APPDATA%\kairos\lembretes.json`.
+
+**Avisos no celular (opcional, grátis).** Pra receber os lembretes no celular mesmo com o Kairos fechado nele: instale o app **ntfy** (Play Store ou F-Droid), toque em **+** e assine um tópico com um nome difícil de adivinhar (ex.: `kairos-ricardo-8f3k2q`). Ponha o mesmo nome em `KAIROS_NTFY` no `.env` e reinicie. Quem souber o nome do tópico consegue ler os avisos, por isso o nome difícil.
+
+**Resumo do dia.** Botão ☀️ **Resumo do dia** no Painel, ou "me dá o resumo do dia": clima, dólar e euro, lembretes de hoje, jogo do seu time e manchetes. Pode chegar sozinho todo dia: "me manda o resumo todo dia às 7h30" (ou o campo no card de lembretes).
+
+**Futebol.** "Quando é o próximo jogo do Flamengo?", "quanto foi o jogo do Vasco?", "jogos do Brasileirão hoje" (com placar ao vivo). Dados da ESPN, sem chave. Seu time em `KAIROS_TIME` no `.env`.
+
+**Detetive do PC.** "O que aconteceu no PC hoje?", "por que o PC reiniciou de madrugada?", "o PC travou ontem?". Lê os registros do Windows e monta a linha do tempo: ligou, desligou, quem mandou reiniciar (você, um programa ou o Windows Update), desligamentos sem aviso (queda de energia, travamento), tela azul, suspensão, atualizações e programas que travaram, com um palpite da causa.
+
 **Abas, etapa 2: Painel do dia e Notas.**
 
 - **Painel**: saudação, clima com previsão de 5 dias (Open-Meteo), dólar, euro, bitcoin e ethereum (AwesomeAPI), card **Seu PC** (atualiza a cada 5 s: processador, memória, temperatura do processador (exata com o LibreHardwareMonitor aberto, aproximada sem ele), placa de vídeo NVIDIA com VRAM e temperatura, discos, apps que mais usam memória, rede, bateria e sistema), e as manchetes do Brasil (Google Notícias). Card **Mapa do tempo** com o mapa animado do Windy (vento, chuva, nuvens, temperatura, radar), centrado na sua cidade; dá para esconder. Atualiza sozinho a cada 2 min. No chat: "mostra o mapa de chuva", "como tá o PC?", "quanto tá o dólar?", "quais as notícias?", "notícias do Flamengo".

@@ -316,6 +316,28 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card { border: 1px solid var(--line); border-radius: var(--radius); background: rgba(10, 16, 32, 0.6); padding: 16px; min-width: 0; }
 .card h3 { margin: 0 0 12px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .card.news { grid-column: 1 / -1; }
+.card.briefing { grid-column: 1 / -1; border-color: rgba(255, 211, 110, 0.4); }
+.card.briefing .card-body p { margin: 0 0 6px; line-height: 1.5; }
+.painel-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.rem-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; max-height: 220px; overflow-y: auto; }
+.rem-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.rem-list li .rem-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rem-list li small { color: var(--muted); font-size: 11px; }
+.rem-list li button { flex: none; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 15px; padding: 2px 6px; }
+.rem-list li button:hover { color: var(--danger); }
+.rem-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.rem-form #rem-text { grid-column: 1 / -1; }
+.rem-form input[type='text'], .rem-form input[type='datetime-local'], .rem-form select, .rem-briefing input { background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; min-width: 0; color-scheme: dark; }
+.rem-alarm { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.rem-briefing { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.reminder-pop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(2, 5, 12, 0.6); backdrop-filter: blur(4px); padding: 20px; }
+.reminder-pop[hidden] { display: none; }
+.reminder-box { max-width: 460px; width: 100%; background: #0b1220; border: 1px solid var(--accent); border-radius: 16px; padding: 22px; box-shadow: 0 0 40px rgba(56, 225, 255, 0.25); }
+.reminder-box h2 { margin: 0 0 10px; font-weight: 500; font-size: 20px; }
+.reminder-box p { margin: 0 0 18px; white-space: pre-line; line-height: 1.5; max-height: 50vh; overflow-y: auto; }
+.reminder-pop.alarm .reminder-box { border-color: #ffb347; animation: ring 1s ease-in-out infinite; }
+@keyframes ring { 50% { box-shadow: 0 0 60px rgba(255, 179, 71, 0.55); } }
+.reminder-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .card.pc { grid-column: 1 / -1; }
 .card.windy-card { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 10px; }
 .card-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -787,3 +809,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+.primary { background: var(--accent); color: #031018; border: 0; border-radius: 10px; padding: 9px 18px; font-weight: 600; }
+.primary:hover { filter: brightness(1.1); }
+.reminder-actions .ghost { padding: 9px 14px; }
