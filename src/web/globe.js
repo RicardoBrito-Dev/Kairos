@@ -18,6 +18,7 @@
     events: [],
     planes: [],
     planesCenter: null,
+    planesInfo: null,
     marker: null,
     selected: null,
     /** Última camada ligada: é ela que aparece na lista da direita. */
@@ -121,13 +122,16 @@
         if (!state.planesCenter) {
           const city = await api('/api/geo/cidade').catch(() => null)
           const pov = world?.pointOfView()
-          state.planesCenter = city ?? (pov ? { lat: pov.lat, lng: pov.lng } : { lat: -23.55, lng: -46.63 })
+          state.planesCenter = city ? { ...city, where: `de ${city.name}` } : pov ? { lat: pov.lat, lng: pov.lng, where: 'do centro do globo' } : { lat: -23.55, lng: -46.63, where: 'de São Paulo' }
         }
         const c = state.planesCenter
-        state.planes = await api(`/api/geo/avioes?lat=${c.lat}&lng=${c.lng}`)
+        const found = await api(`/api/geo/avioes?lat=${c.lat}&lng=${c.lng}`)
+        state.planes = found.list
+        state.planesInfo = { ...found, where: c.where ?? (c.name ? `de ${c.name}` : 'do ponto escolhido') }
       }
     } catch (e) {
       console.warn('camada', layer, e.message)
+      if (layer === 'avioes') state.planesInfo = { list: [], problems: [e.message], radiusKm: 150, where: state.planesCenter?.where ?? '' }
     }
     render()
   }
@@ -199,7 +203,20 @@
     return list
   }
 
+  function renderPlanesHint() {
+    const hint = $('planes-hint')
+    const info = state.planesInfo
+    if (!state.layers.avioes || !info) {
+      hint.textContent = 'Aviões num raio de 150 km da sua cidade (KAIROS_CITY) ou do centro do globo.'
+      return
+    }
+    hint.textContent = info.list.length
+      ? `${info.list.length} aviões num raio de ${info.radiusKm} km ${info.where} (rede ${info.source}).`
+      : `Nada num raio de ${info.radiusKm} km ${info.where}. ${info.problems.join(' · ')}`
+  }
+
   function render() {
+    renderPlanesHint()
     // Contadores e lista lateral funcionam mesmo sem o globo (sem internet).
     setCount('terremotos', state.quakes.length)
     setCount('eventos_nasa', state.events.length)
@@ -238,7 +255,7 @@
     if (shown === 'avioes') {
       $('info-title').textContent = 'Aviões mais perto'
       for (const p of state.planes.slice(0, 30)) add(`plane:${p.id}`, p.distanceKm != null ? `${p.distanceKm}km` : '✈', p.callsign, `${p.altitudeM ? `${p.altitudeM.toLocaleString('pt-BR')} m` : 'no chão'}${p.type ? ` · ${p.type}` : ''}`)
-      if (!state.planes.length) list.innerHTML = '<li><span>Nenhum avião por perto (ou carregando…)</span></li>'
+      if (!state.planes.length) list.innerHTML = `<li><span>${state.planesInfo ? 'Nenhum avião encontrado. Gire o globo até outra região e clique em "Procurar aqui".' : 'Procurando aviões…'}</span></li>`
     } else if (shown === 'eventos_nasa') {
       $('info-title').textContent = 'Eventos da NASA em aberto'
       for (const e of state.events.slice(0, 40)) add(`eonet:${e.id}`, '●', e.title, e.category)
@@ -298,6 +315,18 @@
       else render()
     }
   })
+
+  // Procurar aviões no centro do que está na tela.
+  $('planes-here').onclick = () => {
+    const pov = world?.pointOfView()
+    if (!pov) return
+    state.planesCenter = { lat: pov.lat, lng: pov.lng, where: 'do centro da tela' }
+    setLayer('avioes', true)
+    state.focusLayer = 'avioes'
+    state.planesInfo = null
+    render()
+    refresh('avioes')
+  }
 
   function setLayer(layer, on) {
     state.layers[layer] = on

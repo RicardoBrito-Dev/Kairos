@@ -152,26 +152,65 @@ export function nasaEvents(): Promise<NasaEvent[]> {
   })
 }
 
-/** Aviões num raio (km) em volta de um ponto. */
-export function planes(lat: number, lng: number, radiusKm = 150): Promise<Plane[]> {
+export interface PlanesResult {
+  list: Plane[]
+  source: string
+  radiusKm: number
+  /** O que deu errado em cada fonte (para mostrar quando vier vazio). */
+  problems: string[]
+}
+
+/**
+ * Redes comunitárias de antenas ADS-B, todas grátis e com o mesmo formato de resposta.
+ * Cada uma tem antenas em lugares diferentes: se uma não cobre a região, outra pode cobrir.
+ */
+const PLANE_SOURCES: [string, (lat: string, lng: string, nm: number) => string][] = [
+  ['adsb.lol', (lat, lng, nm) => `https://api.adsb.lol/v2/point/${lat}/${lng}/${nm}`],
+  ['airplanes.live', (lat, lng, nm) => `https://api.airplanes.live/v2/point/${lat}/${lng}/${nm}`],
+  ['adsb.fi', (lat, lng, nm) => `https://opendata.adsb.fi/api/v2/lat/${lat}/lon/${lng}/dist/${nm}`]
+]
+
+function parsePlanes(data: any, center: { lat: number; lng: number }): Plane[] {
+  return (data.ac ?? data.aircraft ?? [])
+    .filter((a: any) => typeof a.lat === 'number' && typeof a.lon === 'number')
+    .map((a: any) => ({
+      id: String(a.hex),
+      lat: a.lat,
+      lng: a.lon,
+      callsign: String(a.flight ?? a.r ?? a.hex).trim(),
+      altitudeM: typeof a.alt_baro === 'number' ? Math.round(a.alt_baro * 0.3048) : a.alt_baro === 'ground' ? 0 : null,
+      speedKmh: typeof a.gs === 'number' ? Math.round(a.gs * 1.852) : null,
+      heading: typeof a.track === 'number' ? Math.round(a.track) : null,
+      type: a.t ? String(a.t) : undefined,
+      distanceKm: typeof a.dst === 'number' ? Math.round(a.dst * 1.852) : distanceKm({ lat: a.lat, lng: a.lon }, center)
+    }))
+    .sort((a: Plane, b: Plane) => (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9))
+}
+
+async function planesOnce(lat: number, lng: number, radiusKm: number, problems: string[]): Promise<{ list: Plane[]; source: string } | null> {
   const nm = Math.min(250, Math.round(radiusKm / 1.852))
-  const key = `planes:${lat.toFixed(1)},${lng.toFixed(1)},${nm}`
+  for (const [name, url] of PLANE_SOURCES) {
+    try {
+      const list = parsePlanes(await getJson(url(lat.toFixed(4), lng.toFixed(4), nm)), { lat, lng })
+      if (list.length) return { list, source: name }
+      problems.push(`${name}: nenhum avião em ${radiusKm} km`)
+    } catch (e) {
+      problems.push(`${name}: ${(e as Error).message}`)
+    }
+  }
+  return null
+}
+
+/** Aviões em volta de um ponto. Se não achar nada em 150 km, tenta 450 km (o máximo das redes). */
+export function planes(lat: number, lng: number, radiusKm = 150): Promise<PlanesResult> {
+  const key = `planes:${lat.toFixed(1)},${lng.toFixed(1)},${radiusKm}`
   return cached(key, 15_000, async () => {
-    const data = await getJson(`https://api.adsb.lol/v2/point/${lat.toFixed(4)}/${lng.toFixed(4)}/${nm}`)
-    return (data.ac ?? [])
-      .filter((a: any) => typeof a.lat === 'number' && typeof a.lon === 'number')
-      .map((a: any) => ({
-        id: String(a.hex),
-        lat: a.lat,
-        lng: a.lon,
-        callsign: String(a.flight ?? a.r ?? a.hex).trim(),
-        altitudeM: typeof a.alt_baro === 'number' ? Math.round(a.alt_baro * 0.3048) : a.alt_baro === 'ground' ? 0 : null,
-        speedKmh: typeof a.gs === 'number' ? Math.round(a.gs * 1.852) : null,
-        heading: typeof a.track === 'number' ? Math.round(a.track) : null,
-        type: a.t ? String(a.t) : undefined,
-        distanceKm: typeof a.dst === 'number' ? Math.round(a.dst * 1.852) : undefined
-      }))
-      .sort((a: Plane, b: Plane) => (a.distanceKm ?? 1e9) - (b.distanceKm ?? 1e9))
+    const problems: string[] = []
+    const near = await planesOnce(lat, lng, radiusKm, problems)
+    if (near) return { ...near, radiusKm, problems }
+    const wide = radiusKm < 450 ? await planesOnce(lat, lng, 450, problems) : null
+    if (wide) return { ...wide, radiusKm: 450, problems }
+    return { list: [], source: '', radiusKm, problems }
   })
 }
 

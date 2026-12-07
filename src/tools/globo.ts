@@ -95,13 +95,14 @@ export const globo = tool(
     if (acao === 'avioes') {
       const p = await place(target)
       if (!p) return 'Não sei de qual cidade. Pergunte ao usuário (ou ele pode pôr KAIROS_CITY no .env).'
-      const list = (await planes(p.lat, p.lng, 150)).map((a) => ({ ...a, distanceKm: a.distanceKm ?? distanceKm(a, p) }))
-      emitUi({ tab: 'globo', layer: 'avioes', center: { lat: p.lat, lng: p.lng }, focus: { lat: p.lat, lng: p.lng, altitude: 0.35 } })
-      if (!list.length) return `Nenhum avião transmitindo posição num raio de 150 km de ${p.name} agora.`
+      const found = await planes(p.lat, p.lng, 150)
+      const list = found.list
+      emitUi({ tab: 'globo', layer: 'avioes', center: { lat: p.lat, lng: p.lng, name: p.name }, focus: { lat: p.lat, lng: p.lng, altitude: found.radiusKm > 150 ? 0.9 : 0.35 } })
+      if (!list.length) return `Nenhum avião encontrado num raio de ${found.radiusKm} km de ${p.name}. As redes de antenas podem não cobrir essa região (${found.problems.join('; ')}).`
       const flying = list.filter((a) => a.altitudeM !== 0)
       const near = list[0]
       return [
-        `${list.length} aviões num raio de 150 km de ${p.name} (${flying.length} voando).`,
+        `${list.length} aviões num raio de ${found.radiusKm} km de ${p.name} (${flying.length} voando, dados da rede ${found.source}).`,
         `Mais perto: ${near.callsign}${near.type ? ` (${near.type})` : ''} a ${near.distanceKm} km${near.altitudeM ? `, ${near.altitudeM.toLocaleString('pt-BR')} m de altitude` : ', no chão'}${near.speedKmh ? `, ${near.speedKmh} km/h` : ''}.`,
         `Outros: ${list.slice(1, 5).map((a) => a.callsign).join(', ')}.`,
         shown()
