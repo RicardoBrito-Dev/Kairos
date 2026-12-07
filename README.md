@@ -13,6 +13,7 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 | `data_e_hora` | "que dia é hoje?" |
 | `previsao_do_tempo` | "vai chover amanhã em Campos?" |
 | `pesquisar_web` | "quando lança o próximo GTA?" |
+| `ler_pagina` | lê um link dos resultados quando falta um detalhe |
 | `abrir_site` | "abre o YouTube" |
 | `abrir_aplicativo` | "abre o Ableton", "abre o Discord" |
 | `anotar` | "anota nas ideias de beat: boombap com piano" |

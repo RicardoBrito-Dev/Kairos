@@ -4,6 +4,7 @@
 import type { Tool } from './tool.ts'
 import { dataEHora, previsaoDoTempo } from './tempo.ts'
 import { abrirSite, pesquisarWeb } from './web.ts'
+import { lerPagina } from './pagina.ts'
 import { abrirAplicativo } from './apps.ts'
 import { anotar, buscarNotas } from './notas.ts'
 import { energia, executarPowershell, statusDoPc } from './sistema.ts'
@@ -12,6 +13,7 @@ export const TOOLS: Tool[] = [
   dataEHora,
   previsaoDoTempo,
   pesquisarWeb,
+  lerPagina,
   abrirSite,
   abrirAplicativo,
   anotar,

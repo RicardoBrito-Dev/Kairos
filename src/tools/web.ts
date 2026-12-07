@@ -1,7 +1,8 @@
 // Internet: abrir sites e pesquisar.
 
 import { openUrl } from '../os.ts'
-import { normalize, text, tool } from './tool.ts'
+import { text, tool } from './tool.ts'
+import { fetchPage, focus } from './pagina.ts'
 
 export const abrirSite = tool(
   'abrir_site',
@@ -98,35 +99,20 @@ async function googleNews(query: string): Promise<Result[]> {
   })
 }
 
-/** Palavras que importam na busca (sem "o", "de", "quem"...). */
-function keywords(query: string): string[] {
-  const stop = new Set('o a os as de do da dos das e em no na nos nas um uma quem qual quando onde como que por para com the of and in on for who what when is was ultimo ultima'.split(' '))
-  return normalize(query).split(' ').filter((w) => w.length > 1 && !stop.has(w))
-}
-
 /**
- * Procura o artigo na Wikipédia e devolve os parágrafos que mais batem com a pergunta.
- * Assim a IA recebe o conteúdo de verdade (ex.: quem ganhou), não só títulos.
+ * Procura o artigo na Wikipédia e devolve os trechos que mais batem com a pergunta.
+ * Lê a página inteira em HTML (as tabelas, como a de vencedores, só existem nela).
  */
 async function wikipediaPassage(query: string, lang: 'pt' | 'en'): Promise<Result | null> {
-  const api = `https://${lang}.wikipedia.org/w/api.php?format=json&formatversion=2`
-  const found = JSON.parse(await fetchText(`${api}&action=query&list=search&srlimit=1&srsearch=${encodeURIComponent(query)}`))
+  const found = JSON.parse(
+    await fetchText(`https://${lang}.wikipedia.org/w/api.php?format=json&formatversion=2&action=query&list=search&srlimit=1&srsearch=${encodeURIComponent(query)}`)
+  )
   const title: string | undefined = found?.query?.search?.[0]?.title
   if (!title) return null
-  const page = JSON.parse(await fetchText(`${api}&action=query&prop=extracts&explaintext=1&titles=${encodeURIComponent(title)}`))
-  const full: string = page?.query?.pages?.[0]?.extract ?? ''
-  if (!full) return null
-  const words = keywords(query)
-  const paragraphs = full.split(/\n+/).map((p) => p.trim()).filter((p) => p.length > 40)
-  // O primeiro parágrafo (resumo do artigo) + os que têm mais palavras da pergunta.
-  const scored = paragraphs.map((p, i) => ({ p, i, score: words.filter((w) => normalize(p).includes(w)).length }))
-  const best = scored.slice(1).sort((a, b) => b.score - a.score).slice(0, 3).filter((x) => x.score > 0)
-  const chosen = [scored[0], ...best].filter(Boolean).sort((a, b) => a.i - b.i).map((x) => x.p)
-  return {
-    title: `${title} (Wikipédia ${lang})`,
-    url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`,
-    snippet: chosen.join('\n').slice(0, 1800)
-  }
+  const path = encodeURIComponent(title.replace(/ /g, '_'))
+  const lines = await fetchPage(`https://${lang}.wikipedia.org/api/rest_v1/page/html/${path}`)
+  if (!lines.length) return null
+  return { title: `${title} (Wikipédia ${lang})`, url: `https://${lang}.wikipedia.org/wiki/${path}`, snippet: focus(lines, query, 2200) }
 }
 
 async function wikipedia(query: string): Promise<Result | null> {
@@ -175,6 +161,6 @@ export const pesquisarWeb = tool(
     if (!found) {
       return 'A pesquisa não trouxe resultados agora (os buscadores podem estar bloqueando). NÃO tente de novo: diga ao usuário que a busca falhou e responda só se tiver certeza, avisando que pode estar desatualizado.'
     }
-    return `${found}\n\nResponda com base nisso. Se não tiver a resposta aqui, diga que não encontrou; não repita a mesma busca.`
+    return `${found}\n\nResponda com base nisso. Se o detalhe não estiver aqui, use ler_pagina num dos links; não repita a mesma busca.`
   }
 )

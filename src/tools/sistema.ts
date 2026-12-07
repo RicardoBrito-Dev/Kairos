@@ -36,7 +36,7 @@ export const energia = tool(
 
 export const executarPowershell = tool(
   'executar_powershell',
-  'Roda um comando do PowerShell no PC (listar arquivos, ver processos, informações do sistema). Use só quando nenhuma outra ferramenta resolve.',
+  'Roda um comando do PowerShell no PC, só para tarefas no próprio PC que o usuário pediu (contar ou listar arquivos, ver processos, informações do sistema). Nunca use para buscar informação na internet nem para ler arquivos que você não sabe se existem.',
   { comando: text('O comando exato do PowerShell') },
   ['comando'],
   async ({ comando }) => {
