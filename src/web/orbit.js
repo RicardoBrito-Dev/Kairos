@@ -109,7 +109,12 @@
       line.push([lng, Math.atan(-Math.cos(h) / Math.tan(decl)) / rad])
     }
     const pole = decl > 0 ? -90 : 90
-    const ring = [...line, [180, pole], [-180, pole], line[0]]
+    let ring = [...line, [180, pole], [-180, pole], line[0]]
+    // O globo entende o sentido do contorno: horário = "a área de dentro"; anti-horário pinta
+    // o resto do mundo (era isso que invertia dia e noite). Garante sempre o sentido horário.
+    let area = 0
+    for (let i = 0; i < ring.length - 1; i++) area += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
+    if (area > 0) ring = ring.reverse()
     return { sun, ring }
   }
 
