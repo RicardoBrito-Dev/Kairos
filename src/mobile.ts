@@ -56,7 +56,9 @@ export function pair(code: string, req: IncomingMessage): string | null {
   const session: Session = { id: randomBytes(24).toString('hex'), at: Date.now(), device }
   sessions = [...sessions, session].slice(-10)
   saveSessions(sessions)
-  return `${COOKIE}=${session.id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_DAYS * 86400}`
+  // Lax (e não Strict): o link do QR é aberto pelo app da câmera, e no Strict o navegador não manda
+  // o cookie nessa primeira abertura. Lax ainda bloqueia envios vindos de outros sites (POST etc.).
+  return `${COOKIE}=${session.id}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_DAYS * 86400}`
 }
 
 /** O pedido vem de um celular pareado? */

@@ -203,8 +203,14 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
           res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' })
           return void res.end(notPairedPage.replace('ainda não está conectado', 'tentou um código de conexão vencido'))
         }
-        res.writeHead(302, { 'Set-Cookie': cookie, Location: '/' })
-        return void res.end()
+        // Em vez de redirecionar direto, uma página que entra sozinha: a navegação seguinte já é do
+        // próprio Kairos, e o cookie vai junto em qualquer navegador.
+        res.writeHead(200, { 'Set-Cookie': cookie, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+        return void res.end(
+          '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kairos</title>' +
+            '<body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#05080f;color:#dbe7f5;font:16px system-ui,sans-serif">' +
+            '<p>Conectado! Abrindo o Kairos…</p><script>setTimeout(()=>location.replace("/"),400)</script></body>'
+        )
       }
       if (!isPaired(req)) {
         res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' })
