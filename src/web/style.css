@@ -970,3 +970,23 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .block-steps { margin: 10px 0 14px; padding-left: 20px; line-height: 1.7; font-size: 14px; }
 .block-steps code { background: #0b1220; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; font-size: 13px; }
 .block-steps a { color: var(--accent); word-break: break-all; }
+
+/* ---------- Imagem colada, print e agenda ---------- */
+.composer { position: relative; }
+.composer button.shot { background: transparent; border: 1px solid var(--line); color: var(--text); font-size: 18px; }
+.composer button.shot:hover { border-color: var(--accent); }
+.attach { position: absolute; left: 10px; bottom: calc(100% + 8px); display: flex; align-items: center; gap: 10px; background: #0b1220; border: 1px solid var(--accent); border-radius: 12px; padding: 6px 8px; font-size: 12px; color: var(--muted); max-width: calc(100% - 20px); }
+.attach[hidden] { display: none; }
+.attach img { width: 64px; height: 44px; object-fit: cover; border-radius: 6px; }
+.attach button { position: static; width: 26px; height: 26px; background: transparent; border: 0; color: var(--muted); font-size: 14px; }
+.msg .thumb { display: block; max-width: 220px; max-height: 160px; border-radius: 8px; margin-top: 6px; border: 1px solid var(--line); }
+.card.agenda { grid-column: span 1; }
+.agenda-day { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 10px 0 4px; }
+.agenda-day:first-child { margin-top: 0; }
+.agenda-ev { display: flex; gap: 10px; font-size: 13px; padding: 5px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.04); }
+.agenda-ev b { flex: none; width: 92px; color: var(--accent); font-weight: 500; font-variant-numeric: tabular-nums; }
+.agenda-ev.now b { color: #7cf3a0; }
+.agenda-ev div { min-width: 0; display: flex; flex-direction: column; }
+.agenda-ev small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agenda-steps { padding-left: 18px; line-height: 1.6; margin: 6px 0; }
+.agenda-steps a { color: var(--accent); }

@@ -25,11 +25,14 @@ import { renomearArquivos, resumirVideo, samples } from './producao.ts'
 import { rotinas, timerDeDormir } from './rotinas.ts'
 import { xequeMate } from './xm.ts'
 import { conteudo } from './conteudo.ts'
+import { agenda, lerTela } from './visao.ts'
 
 export const TOOLS: Tool[] = [
   dataEHora,
   previsaoDoTempo,
   lembretes,
+  agenda,
+  lerTela,
   resumoDoDia,
   futebol,
   tvLg,

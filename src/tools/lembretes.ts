@@ -1,8 +1,13 @@
 // Lembretes, alarmes e briefing pelo chat: "me lembra às 18h de mandar o beat pro cliente",
 // "me acorda amanhã às 7", "quais meus lembretes?", "me dá o resumo do dia".
 
-import { addReminder, briefing, briefingTime, describeReminder, listReminders, parseWhen, removeReminders, setBriefingTime, type Repeat } from '../reminders.ts'
+import { addBriefingExtra, addReminder, briefing, briefingTime, describeReminder, listReminders, parseWhen, removeReminders, setBriefingTime, type Repeat } from '../reminders.ts'
 import { teamToday } from '../sports.ts'
+import { agendaToday } from '../calendar.ts'
+
+// O resumo do dia (o pedido e o automático) inclui a agenda e o jogo do time.
+addBriefingExtra(agendaToday)
+addBriefingExtra(teamToday)
 import { emitUi } from '../ui.ts'
 import { choice, text, tool } from './tool.ts'
 
@@ -59,7 +64,7 @@ export const resumoDoDia = tool(
       setBriefingTime('')
       return 'Briefing automático desligado.'
     }
-    const text = await briefing(teamToday)
+    const text = await briefing()
     emitUi({ tab: 'painel', briefing: text })
     return `${text}\n\n(Já está na tela, no Painel. Responda com um resumo falado curto, sem repetir tudo.)`
   }

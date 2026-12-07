@@ -29,6 +29,9 @@ const STEP_LABELS = {
   renomear_arquivos: 'Renomeando arquivos',
   resumir_video: 'Assistindo o vídeo',
   rotinas: 'Rodando a rotina',
+  ler_tela: 'Olhando a tela',
+  ler_imagem: 'Olhando a imagem',
+  agenda: 'Vendo a agenda',
   timer_de_dormir: 'Ajustando o timer',
   xeque_mate: 'Cuidando da Xeque Mate',
   conteudo: 'Vendo o que está bombando',
@@ -70,11 +73,17 @@ function hideWelcome() {
   $('welcome')?.remove()
 }
 
-function addUser(text) {
+function addUser(text, imageUrl) {
   hideWelcome()
   const el = document.createElement('div')
   el.className = 'msg user'
   el.textContent = text
+  if (imageUrl) {
+    const img = document.createElement('img')
+    img.className = 'thumb'
+    img.src = imageUrl
+    el.append(img)
+  }
   messages.append(el)
   scrollDown()
 }
@@ -154,16 +163,16 @@ function addBot(initialText) {
 
 let busy = false
 
-async function send(text) {
-  if (busy || !text.trim()) return
+async function send(text, extra = {}) {
+  if (busy || (!text.trim() && !extra.image && !extra.tela)) return
   document.querySelectorAll('.last-reply').forEach((el) => (el.textContent = ''))
   busy = true
   sendButton.disabled = true
-  addUser(text)
+  addUser(text.trim() || (extra.tela ? '📸 O que tem na minha tela?' : 'O que tem nessa imagem?'), extra.image ? `data:${extra.image.type};base64,${extra.image.b64}` : '')
   const bubble = addBot()
-  setState('thinking', 'Pensando')
+  setState('thinking', extra.image || extra.tela ? 'Olhando' : 'Pensando')
   try {
-    const res = await api('/api/ask', { method: 'POST', body: JSON.stringify({ text }) })
+    const res = await api('/api/ask', { method: 'POST', body: JSON.stringify({ text, ...extra }) })
     if (!res.ok) {
       const { error } = await res.json().catch(() => ({ error: `Erro ${res.status}` }))
       bubble.finish(error, true)
@@ -206,10 +215,95 @@ function handle(event, bubble) {
 $('composer').addEventListener('submit', (e) => {
   e.preventDefault()
   const text = input.value
+  const image = pendingImage
+  if (!text.trim() && !image) return
   input.value = ''
   autosize()
-  send(text)
+  clearImage()
+  send(text, image ? { image } : {})
 })
+
+// ---------------------------------------------------------------------------
+// Imagem colada (Win+Shift+S e Ctrl+V) ou arrastada, e o botão 📸 (print da tela)
+// ---------------------------------------------------------------------------
+
+let pendingImage = null
+
+/** Diminui para no máximo 1600 px e JPEG (a imagem vai menor e mais rápida). */
+function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      const scale = Math.min(1, 1600 / img.width)
+      const c = document.createElement('canvas')
+      c.width = Math.round(img.width * scale)
+      c.height = Math.round(img.height * scale)
+      const ctx = c.getContext('2d')
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, c.width, c.height)
+      ctx.drawImage(img, 0, 0, c.width, c.height)
+      URL.revokeObjectURL(url)
+      resolve({ b64: c.toDataURL('image/jpeg', 0.85).split(',')[1], type: 'image/jpeg' })
+    }
+    img.onerror = () => reject(new Error('não consegui abrir a imagem'))
+    img.src = url
+  })
+}
+
+async function takeImage(file) {
+  if (!file || !file.type.startsWith('image/')) return false
+  try {
+    pendingImage = await shrink(file)
+    $('attach-img').src = `data:image/jpeg;base64,${pendingImage.b64}`
+    $('attach').hidden = false
+    input.focus()
+  } catch (e) {
+    toast(e.message)
+  }
+  return true
+}
+
+function clearImage() {
+  pendingImage = null
+  $('attach').hidden = true
+  $('attach-img').removeAttribute('src')
+}
+
+$('attach-x').onclick = clearImage
+input.addEventListener('paste', (e) => {
+  const file = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith('image/'))?.getAsFile()
+  if (file) {
+    e.preventDefault()
+    takeImage(file)
+  }
+})
+$('composer').addEventListener('dragover', (e) => e.preventDefault())
+$('composer').addEventListener('drop', (e) => {
+  const file = [...(e.dataTransfer?.files ?? [])].find((f) => f.type.startsWith('image/'))
+  if (file) {
+    e.preventDefault()
+    takeImage(file)
+  }
+})
+
+// 📸: contagem de 3 s para a pessoa deixar na frente o que quer mostrar, depois o print.
+$('shot').onclick = () => {
+  if (busy) return
+  const question = input.value
+  input.value = ''
+  autosize()
+  let n = 3
+  toast(`📸 Print em ${n}… deixe na frente o que quer que eu veja`)
+  const t = setInterval(() => {
+    n--
+    if (n > 0) toast(`📸 Print em ${n}…`)
+    else {
+      clearInterval(t)
+      send(question, { tela: true })
+    }
+  }, 1000)
+}
 
 input.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -317,6 +411,7 @@ events.onmessage = (e) => {
     if (event.reminders) window.KairosReminders?.load()
     if (event.toast) toast(event.toast)
     if (event.packages) window.KairosCasa?.loadPackages()
+    if (event.agenda) window.KairosAgenda?.load(event.agenda === 'focus')
     if ('timer' in event) window.KairosCasa?.showTimer(event.timer)
     if (event.routines) window.KairosReminders?.loadRoutines()
     if (!event.tab) return

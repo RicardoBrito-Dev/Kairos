@@ -149,6 +149,22 @@
             </header>
             <div class="cards">
               <section class="card briefing" id="card-briefing" hidden><h3>Resumo do dia</h3><div class="card-body"></div></section>
+              <section class="card agenda" id="card-agenda">
+                <div class="card-top"><h3>📅 Agenda</h3><span class="tv-actions"><button class="ghost small-btn" id="agenda-add" type="button" hidden title="Adicionar outra agenda">＋</button><button class="ghost small-btn" id="agenda-refresh" type="button" hidden>Atualizar</button><button class="ghost small-btn" id="agenda-off" type="button" hidden title="Desligar a agenda">✕</button></span></div>
+                <div id="agenda-list"><p class="muted small">Carregando…</p></div>
+                <div id="agenda-setup" hidden>
+                  <p class="small">Ligue sua agenda do Google (só leitura) pra ver os compromissos aqui, no resumo do dia e receber aviso antes de cada um:</p>
+                  <ol class="agenda-steps small">
+                    <li>No PC, abra <a href="https://calendar.google.com/calendar/r/settings" target="_blank" rel="noopener">Google Agenda → Configurações</a>.</li>
+                    <li>Na esquerda, clique na sua agenda (seu nome) em "Configurações das minhas agendas".</li>
+                    <li>Desça até <b>Integrar agenda</b> e copie o <b>Endereço secreto no formato iCal</b>.</li>
+                    <li>Cole aqui:</li>
+                  </ol>
+                  <form class="remote-form" id="agenda-form"><input id="agenda-url" type="text" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" autocomplete="off" /><button class="ghost small-btn" type="submit">Ligar</button></form>
+                  <p class="muted small">Esse endereço é pessoal (quem tiver ele vê sua agenda): fica só no seu PC. Dá pra colar mais de um (ex.: agenda da faculdade).</p>
+                </div>
+                <p class="muted small" id="agenda-hint"></p>
+              </section>
               <section class="card weather" id="card-weather"><h3>Clima</h3><div class="card-body">Carregando…</div></section>
               <section class="card routines" id="card-routines">
                 <h3>Rotinas</h3>
@@ -472,7 +488,9 @@
         </div>
 
         <form class="composer" id="composer">
-          <textarea id="input" rows="1" placeholder="Fale com o Kairos…" autocomplete="off"></textarea>
+          <div class="attach" id="attach" hidden><img id="attach-img" alt="Imagem colada" /><span>Imagem pronta: escreva a pergunta (ou só envie)</span><button type="button" id="attach-x" title="Tirar a imagem">✕</button></div>
+          <textarea id="input" rows="1" placeholder="Fale com o Kairos… (cole um print com Ctrl+V)" autocomplete="off"></textarea>
+          <button type="button" id="shot" class="shot" title="Ler a tela do PC (print em 3 s)" aria-label="Ler a tela">📸</button>
           <button type="submit" id="send" aria-label="Enviar">
             <svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 12l16-8-6 16-2-7-8-1z" fill="currentColor" /></svg>
           </button>
@@ -547,6 +565,7 @@
     <script src="orbit.js"></script>
     <script src="globe.js"></script>
     <script src="lembretes.js"></script>
+    <script src="agenda.js"></script>
     <script src="painel.js"></script>
     <script src="notas.js"></script>
     <script src="cameras.js"></script>

@@ -111,3 +111,62 @@ async function chatWith(model: string, messages: Message[], tools: ToolSpec[]): 
   if (!msg) throw new GroqError('O Groq respondeu vazio.')
   return { content: msg.content ?? null, tool_calls: msg.tool_calls?.length ? msg.tool_calls : undefined }
 }
+
+// ---------------------------------------------------------------------------
+// Visão (imagens): os modelos que enxergam mudam com o tempo no Groq, então o Kairos
+// pergunta à própria conta quais existem e tenta em ordem. KAIROS_VISAO força um modelo.
+// ---------------------------------------------------------------------------
+
+let visionModels: string[] | null = null
+let visionWorking = ''
+
+async function findVisionModels(): Promise<string[]> {
+  const forced = process.env.KAIROS_VISAO?.trim()
+  if (forced) return [forced]
+  if (visionModels) return visionModels
+  try {
+    const res = await fetch(`${BASE}/models`, { headers: { Authorization: `Bearer ${apiKey()}` }, signal: AbortSignal.timeout(15_000) })
+    const data = (await res.json()) as { data?: { id: string; active?: boolean }[] }
+    const ids = (data.data ?? []).filter((m) => m.active !== false).map((m) => m.id)
+    // Nomes de modelos que costumam aceitar imagem (os que não aceitarem falham e o próximo tenta).
+    const found = ids.filter((id) => /vision|llama-4|scout|maverick|-vl\b|llava|muse|qwen\/qwen3\.[5-9]|qwen3\.\d+-\d+b|gemma-?3/i.test(id))
+    const score = (id: string) => (/scout/i.test(id) ? 0 : /maverick/i.test(id) ? 1 : /qwen/i.test(id) ? 2 : 3)
+    visionModels = found.sort((a, b) => score(a) - score(b))
+  } catch {
+    visionModels = []
+  }
+  return visionModels
+}
+
+/** Pergunta sobre imagens (JPEG/PNG em base64, com o tipo). Devolve o texto da resposta. */
+export async function vision(prompt: string, images: { b64: string; type?: string }[], maxTokens = 900): Promise<string> {
+  const list = await findVisionModels()
+  const order = visionWorking ? [visionWorking, ...list.filter((m) => m !== visionWorking)] : list
+  if (!order.length) throw new GroqError('A sua conta do Groq não tem modelo de visão agora.')
+  let last: GroqError | null = null
+  for (const model of order.slice(0, 4)) {
+    const res = await fetch(`${BASE}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, ...images.slice(0, 3).map((i) => ({ type: 'image_url', image_url: { url: `data:${i.type ?? 'image/jpeg'};base64,${i.b64}` } }))] }],
+        temperature: 0.2,
+        max_tokens: maxTokens
+      }),
+      signal: AbortSignal.timeout(90_000)
+    })
+    if (res.ok) {
+      const data = (await res.json()) as any
+      const text = String(data?.choices?.[0]?.message?.content ?? '').trim()
+      if (text) {
+        visionWorking = model
+        // Alguns modelos pensam em voz alta entre <think>…</think>: só a resposta interessa.
+        return text.replace(/<think>[\s\S]*?<\/think>/g, '').trim()
+      }
+    }
+    last = await explain(res)
+    if (visionWorking === model) visionWorking = ''
+  }
+  throw last ?? new GroqError('Nenhum modelo de visão do Groq respondeu.')
+}

@@ -4,6 +4,8 @@
 // token aleatório que só a página do Kairos conhece. Sem isso, qualquer site aberto no
 // navegador poderia mandar comandos para o Kairos.
 
+import { lookAtScreen, readImage } from './screen.ts'
+import { addCalendarUrl, calendarState, removeCalendarUrls, startCalendar, syncCalendars } from './calendar.ts'
 import { cities as worldCities, municipalities, states as worldStates } from './borders.ts'
 import * as media from './media.ts'
 import { command as tvCommand } from './lgtv.ts'
@@ -16,7 +18,6 @@ import { addPackage, apiKey as trackKey, listPackages, refreshPackages, removePa
 import { blockInfo, cachedScan, deviceLabel, scanNetwork, setNickname, wakeDevice } from './network.ts'
 import { savedTv } from './lgtv.ts'
 import { addReminder, briefing, briefingTime, listReminders, parseWhen, removeReminders, setBriefingTime, snooze, startReminders, type Repeat } from './reminders.ts'
-import { teamToday } from './sports.ts'
 import { cableInfo, cables, launches, satellites, searchPlaces, storms } from './space.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -291,11 +292,11 @@ function json(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body))
 }
 
-async function readBody(req: IncomingMessage): Promise<any> {
+async function readBody(req: IncomingMessage, max = 100_000): Promise<any> {
   let raw = ''
   for await (const chunk of req) {
     raw += chunk
-    if (raw.length > 100_000) throw new Error('pedido grande demais')
+    if (raw.length > max) throw new Error('pedido grande demais')
   }
   return raw ? JSON.parse(raw) : {}
 }
@@ -311,8 +312,29 @@ function serveFile(res: ServerResponse, name: string): void {
 }
 
 async function ask(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const { text } = await readBody(req)
-  if (typeof text !== 'string' || !text.trim()) return json(res, 400, { error: 'mensagem vazia' })
+  // Até ~12 MB: a mensagem pode trazer uma imagem colada (print).
+  const { text: rawText, image, tela } = await readBody(req, 12_000_000)
+  const hasImage = image && typeof image.b64 === 'string'
+  const text = typeof rawText === 'string' && rawText.trim() ? rawText : hasImage ? 'O que tem nessa imagem? Se for um erro, explique como resolver.' : tela ? 'O que tem na minha tela? Se for um erro, explique como resolver.' : ''
+  if (!text.trim()) return json(res, 400, { error: 'mensagem vazia' })
+  if (hasImage || tela) {
+    if (busy) return json(res, 409, { error: 'Ainda estou respondendo o pedido anterior.' })
+    busy = true
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' })
+    const out = (event: unknown) => res.write(JSON.stringify(event) + '\n')
+    try {
+      out({ type: 'step', tool: tela ? 'ler_tela' : 'ler_imagem', args: {}, result: tela ? 'print da tela' : 'imagem colada' })
+      const answer = tela ? await lookAtScreen(text.trim()) : await readImage(text.trim(), String(image.b64), String(image.type ?? 'image/jpeg'))
+      agent.record(`${text.trim()} ${tela ? '[print da tela]' : '[imagem]'}`, answer)
+      out({ type: 'answer', text: answer })
+    } catch (e) {
+      out({ type: 'error', message: (e as Error).message })
+    } finally {
+      busy = false
+      res.end()
+    }
+    return
+  }
   if (busy) return json(res, 409, { error: 'Ainda estou respondendo o pedido anterior.' })
   busy = true
   // Resposta em pedaços (uma linha JSON por evento): a página mostra cada passo na hora.
@@ -570,6 +592,26 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
       const { horario } = await readBody(req)
       return json(res, 200, { briefingTime: setBriefingTime(String(horario ?? '')) })
     }
+    if (url.pathname === '/api/agenda') {
+      if (req.method === 'GET') return json(res, 200, calendarState())
+      if (req.method === 'POST') {
+        try {
+          await addCalendarUrl(String((await readBody(req)).url ?? ''))
+          await syncCalendars()
+          return json(res, 200, calendarState())
+        } catch (e) {
+          return json(res, 400, { error: (e as Error).message })
+        }
+      }
+      if (req.method === 'DELETE') {
+        removeCalendarUrls()
+        return json(res, 200, calendarState())
+      }
+    }
+    if (req.method === 'POST' && url.pathname === '/api/agenda/atualizar') {
+      await syncCalendars().catch(() => {})
+      return json(res, 200, calendarState())
+    }
     if (url.pathname.startsWith('/api/midia')) return await mediaRoute(req, res, url)
     if (url.pathname.startsWith('/api/casa/')) return await casaRoute(req, res, url)
     if (url.pathname.startsWith('/api/xm')) return await xmRoute(req, res, url)
@@ -626,7 +668,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
         }
       }
     }
-    if (req.method === 'GET' && url.pathname === '/api/briefing') return json(res, 200, { text: await briefing(teamToday) })
+    if (req.method === 'GET' && url.pathname === '/api/briefing') return json(res, 200, { text: await briefing() })
     if (req.method === 'GET' && url.pathname.startsWith('/api/geo/')) {
       try {
         return json(res, 200, await geoRoute(url))
@@ -668,6 +710,8 @@ startReminders()
 startPackages()
 // Rotinas com horário.
 startRoutines()
+// Agenda do Google (iCal): baixa de 15 em 15 min e avisa antes de cada compromisso.
+startCalendar()
 
 // ---------------------------------------------------------------------------
 // Modo celular

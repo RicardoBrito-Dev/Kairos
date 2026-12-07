@@ -35,6 +35,7 @@ function systemPrompt(): string {
     'Terremotos, Estação Espacial (ISS), queimadas/tempestades/vulcões (eventos da NASA), aviões no céu, satélites, furacões, lançamentos de foguete, cabos submarinos, dia/noite ou "mostra tal lugar no globo": use globo, nunca pesquisar_web.',
     'Lembrete ou alarme com horário ("me lembra às 18h de…", "me avisa daqui 20 min", "me acorda às 7"): lembretes. Resumo do dia/briefing: resumo_do_dia.',
     'Futebol (próximo jogo, resultado, jogos de hoje): futebol, antes de pesquisar_web.',
+    'Compromissos, agenda, "o que tenho hoje/amanhã": agenda. Algo na tela do PC ("esse erro", "o que está aparecendo", "lê isso pra mim"): ler_tela.',
     'O que aconteceu com o PC (por que reiniciou, desligou sozinho, travou, tela azul): detetive_do_pc.',
     'TV LG da sala (ligar, volume, abrir YouTube/Netflix nela, tocar vídeo na TV, HDMI, botões): tv_lg. A ferramenta tv é a aba TV do Kairos (canais e filmes na tela do PC).',
     'Encomendas e códigos de rastreio: encomendas. Aparelhos no Wi-Fi, ligar aparelho pela rede: rede_de_casa.',
@@ -117,6 +118,11 @@ export class Agent {
     // Acabaram as voltas: pede uma resposta final, sem ferramentas, com o que juntou até aqui.
     const last = await chat([...messages, { role: 'user', content: 'Responda agora, em poucas frases, com o que você conseguiu. Se não conseguiu, diga isso.' }], [])
     return this.remember(text, last.content?.trim() || 'Não consegui concluir. Pode reformular o pedido?')
+  }
+
+  /** Guarda uma troca feita fora do agente (ex.: leitura de imagem) na mesma conversa. */
+  record(question: string, answer: string): string {
+    return this.remember(question, answer)
   }
 
   /** Guarda a troca na conversa (memória e disco) e, de vez em quando, aprende fatos novos. */

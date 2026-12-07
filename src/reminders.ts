@@ -301,6 +301,12 @@ export function startReminders(): void {
 // Briefing
 // ---------------------------------------------------------------------------
 
+/** Partes extras do resumo (agenda, jogo do time…), registradas por quem cuida delas. */
+const extras: (() => Promise<string>)[] = []
+export function addBriefingExtra(fn: () => Promise<string>): void {
+  if (!extras.includes(fn)) extras.push(fn)
+}
+
 /** Resumo do dia em texto, montado sem IA (rápido e sem gastar a cota do Groq). */
 export async function briefing(extra?: () => Promise<string>): Promise<string> {
   const user = process.env.KAIROS_USER?.trim()
@@ -328,8 +334,8 @@ export async function briefing(extra?: () => Promise<string>): Promise<string> {
       ? `Seus lembretes de hoje: ${todays.map((r) => `${new Date(r.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} ${r.text}`).join('; ')}.`
       : 'Nenhum lembrete pra hoje.'
   )
-  if (extra) {
-    const e = await extra().catch(() => '')
+  for (const fn of extra ? [...extras, extra] : extras) {
+    const e = await fn().catch(() => '')
     if (e) lines.push(e)
   }
   if (n.status === 'fulfilled' && n.value.length) lines.push(`Manchetes: ${n.value.slice(0, 3).map((x) => x.title).join(' · ')}.`)
