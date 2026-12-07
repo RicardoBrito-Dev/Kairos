@@ -162,6 +162,9 @@
     // Esconde o que está atrás do globo (nas versões que suportam).
     if (typeof world.htmlElementVisibilityModifier === 'function')
       world.htmlElementVisibilityModifier((el, visible) => (el.style.opacity = visible ? '' : '0'))
+    // Deixa chegar bem perto (nível de bairro) quando o mapa em blocos está ligado.
+    if (world.controls().minDistance) world.controls().minDistance = 100.2
+    world.controls().zoomSpeed = 1.4
     world.controls().autoRotate = true
     world.controls().autoRotateSpeed = 0.35
     // Quando você para de girar sobre outra região, os aviões de lá são buscados.
@@ -230,6 +233,59 @@
     world.polygonCapColor(world.polygonCapColor()).polygonAltitude(world.polygonAltitude()).polygonStrokeColor(world.polygonStrokeColor())
   }
 
+  // -------------------------------------------------------------------------
+  // Estilo do mapa: a imagem única do globo fica borrada de perto; os mapas em blocos
+  // (como o Google Maps) carregam mais detalhe conforme aproxima, até o nível das ruas.
+  // -------------------------------------------------------------------------
+
+  const TILES = {
+    satelite: { url: (x, y, l) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}`, max: 19, credit: 'Imagens de satélite: Esri, Maxar, Earthstar Geographics' },
+    escuro: { url: (x, y, l) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/dark_all/${l}/${x}/${y}.png`, max: 19, credit: '© OpenStreetMap · © CARTO' },
+    ruas: { url: (x, y, l) => `https://tile.openstreetmap.org/${l}/${x}/${y}.png`, max: 19, credit: '© colaboradores do OpenStreetMap' }
+  }
+  try {
+    state.mapStyle = localStorage.getItem('kairos.globeStyle') || 'auto'
+  } catch {
+    state.mapStyle = 'auto'
+  }
+  $('globe-style').value = state.mapStyle
+  $('globe-style').onchange = (e) => {
+    state.mapStyle = e.target.value
+    try {
+      localStorage.setItem('kairos.globeStyle', state.mapStyle)
+    } catch {
+      /* sem armazenamento: vale só agora */
+    }
+    applyStyle()
+  }
+
+  let currentStyle = ''
+  let lastStyleKey = ''
+  function applyStyle() {
+    if (!world) return
+    const alt = world.pointOfView().altitude
+    // Automático: de longe as luzes da noite (bonito); abaixo de ~1,3 vira satélite (nítido).
+    let style = state.mapStyle
+    if (style === 'auto') style = alt < (currentStyle === 'satelite' ? 1.5 : 1.3) ? 'satelite' : 'noite'
+    const tiles = TILES[style]
+    const canTile = typeof world.globeTileEngineUrl === 'function'
+    const key = `${style}|${state.layers.noite}`
+    if (key === lastStyleKey) return
+    lastStyleKey = key
+    currentStyle = style
+    if (tiles && canTile) {
+      world.globeTileEngineMaxZoom?.(tiles.max)
+      world.globeTileEngineUrl(tiles.url)
+      $('globe-credit').textContent = tiles.credit
+    } else {
+      if (canTile) world.globeTileEngineUrl(null)
+      // Com dia e noite, a foto de dia (a sombra mostra onde é noite); sem, as luzes das cidades.
+      const texture = IMG + (state.layers.noite || style === 'satelite' ? 'earth-blue-marble.jpg' : 'earth-night.jpg')
+      if (world.globeImageUrl() !== texture) world.globeImageUrl(texture)
+      $('globe-credit').textContent = tiles && !canTile ? 'Mapa em blocos indisponível nesta versão do globo.' : ''
+    }
+  }
+
   /** Depois de um voo automático (comando ou clique na lista), a câmera muda sem o evento de arrastar. */
   function afterFly(ms = 1300) {
     setTimeout(() => {
@@ -243,6 +299,7 @@
     clearTimeout(zoomTimer)
     zoomTimer = setTimeout(() => {
       const alt = world.pointOfView().altitude
+      if (state.mapStyle === 'auto') applyStyle()
       const level = alt > 1.8 ? 0 : alt > 0.9 ? 1 : 2
       if (level !== state.zoomLevel) {
         state.zoomLevel = level
@@ -754,9 +811,7 @@
     updateDots()
     world.ringsData(state.layers.terremotos ? state.quakes.filter((q) => q.mag >= 4.5) : [])
     world.pathsData(paths())
-    // Com dia e noite, o mapa de satélite de dia (a sombra mostra onde é noite); sem, as luzes das cidades.
-    const texture = IMG + (state.layers.noite ? 'earth-blue-marble.jpg' : 'earth-night.jpg')
-    if (world.globeImageUrl() !== texture) world.globeImageUrl(texture)
+    applyStyle()
     world.htmlElementsData(currentMarkers())
   }
 

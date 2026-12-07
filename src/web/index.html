@@ -89,12 +89,22 @@
         <div class="view" data-view="globo">
           <div class="globe" id="globe"></div>
           <div class="globe-msg" id="globe-msg">Carregando o globo…</div>
+          <small class="globe-credit" id="globe-credit"></small>
           <div class="globe-panel layers" id="layers">
             <h3>Camadas</h3>
             <div class="globe-search">
               <input id="globe-search" type="search" placeholder="Buscar lugar, rua, cidade…" autocomplete="off" />
               <ul id="globe-search-results" hidden></ul>
             </div>
+            <label class="map-style">Mapa
+              <select id="globe-style">
+                <option value="auto">Automático (luzes de longe, satélite de perto)</option>
+                <option value="noite">Luzes da noite</option>
+                <option value="satelite">Satélite</option>
+                <option value="escuro">Mapa escuro (com nomes)</option>
+                <option value="ruas">Ruas</option>
+              </select>
+            </label>
             <label><input type="checkbox" data-layer="paises" checked /> <span class="dot country"></span> Países</label>
             <label><input type="checkbox" data-layer="terremotos" checked /> <span class="dot quake"></span> Terremotos <em data-count="terremotos"></em></label>
             <label><input type="checkbox" data-layer="iss" checked /> <span class="dot iss"></span> Estação Espacial <em data-count="iss"></em></label>
