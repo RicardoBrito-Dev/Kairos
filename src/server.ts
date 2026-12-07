@@ -257,7 +257,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/tv/filmes') {
       try {
         const p = url.searchParams
-        return json(res, 200, await searchMovies({ q: p.get('q') ?? '', genre: p.get('genero') ?? '', page: Number(p.get('pagina')) || 1 }))
+        return json(res, 200, await searchMovies({ q: p.get('q') ?? '', genre: p.get('genero') ?? '', page: Number(p.get('pagina')) || 1, portuguese: p.get('pt') === '1', newest: p.get('ordem') === 'novos' }))
       } catch (e) {
         return json(res, 502, { error: (e as Error).message })
       }

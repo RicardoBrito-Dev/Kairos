@@ -322,6 +322,8 @@ export interface Movie {
   description: string
   poster: string
   embed: string
+  /** Áudio em português (pelo idioma que o acervo informa). */
+  portuguese?: boolean
 }
 
 export const GENRES: Record<string, string> = {
@@ -352,15 +354,17 @@ const stripHtml = (s: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-export async function searchMovies(opts: { q?: string; genre?: string; page?: number }): Promise<{ list: Movie[]; total: number }> {
+export async function searchMovies(opts: { q?: string; genre?: string; page?: number; portuguese?: boolean; newest?: boolean }): Promise<{ list: Movie[]; total: number }> {
   const parts = ['collection:(feature_films)', 'mediatype:(movies)']
+  // Em português: filmes brasileiros/portugueses e os marcados como dublados ou legendados.
+  if (opts.portuguese) parts.push('(language:(portuguese OR por OR "português") OR subject:(dublado OR legendado OR brasil OR brazil OR "cinema brasileiro"))')
   const g = GENRES[opts.genre ?? ''] ?? ''
   if (g) parts.push(`subject:("${g}")`)
   const q = (opts.q ?? '').replace(/["()]/g, ' ').trim()
   if (q) parts.push(`(title:(${q}) OR subject:(${q}))`)
   const params = new URLSearchParams({ q: parts.join(' AND '), rows: '48', page: String(Math.max(1, opts.page ?? 1)), output: 'json' })
-  for (const f of ['identifier', 'title', 'year', 'description', 'downloads']) params.append('fl[]', f)
-  params.append('sort[]', 'downloads desc')
+  for (const f of ['identifier', 'title', 'year', 'description', 'downloads', 'language']) params.append('fl[]', f)
+  params.append('sort[]', opts.newest ? 'year desc' : 'downloads desc')
   const key = params.toString()
   const hit = movieCache.get(key)
   if (hit && Date.now() - hit.at < 6 * 3600_000) return hit.value
@@ -373,7 +377,8 @@ export async function searchMovies(opts: { q?: string; genre?: string; page?: nu
       year: String(d.year ?? ''),
       description: stripHtml(String(Array.isArray(d.description) ? d.description[0] : d.description ?? '')).slice(0, 400),
       poster: `https://archive.org/services/img/${encodeURIComponent(d.identifier)}`,
-      embed: `https://archive.org/embed/${encodeURIComponent(d.identifier)}`
+      embed: `https://archive.org/embed/${encodeURIComponent(d.identifier)}`,
+      portuguese: /portug|^por$|^pt/i.test(String(Array.isArray(d.language) ? d.language.join(' ') : d.language ?? ''))
     }))
   }
   movieCache.set(key, { at: Date.now(), value })

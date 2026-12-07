@@ -58,10 +58,10 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 **TV.** Aba com duas seções:
 
 - **Ao vivo**: canais públicos e gratuitos do mundo todo (lista aberta iptv-org, sem canais adultos), começando pelo Brasil, com filtro por país e categoria e busca. O Kairos testa os links em segundo plano (resultado guardado por 6 h): ponto verde funcionando, vermelho fora; os que funcionam aparecem primeiro e "Só os que funcionam" esconde os outros. Etiquetas "só no país" e "não é 24 h" vêm da própria lista. Canais pagos não existem aqui.
-- **Filmes**: longas em domínio público do Internet Archive (clássicos, terror, faroeste, ficção…), com gêneros, busca e "carregar mais".
+- **Filmes**: no topo, os **canais de filmes 24 h dublados** do Brasil (ex.: canais grátis da Pluto TV), testados como os outros canais; atalhos para serviços grátis e legais com filmes mais novos e brasileiros (Pluto TV, Libreflix, Spcine Play, Itaú Cultural Play), que abrem no navegador; e o acervo em domínio público do Internet Archive, com gêneros, busca, filtro **Em português** (selo PT) e ordem **Mais novos**. Filmes recentes sob demanda, grátis e legais para tocar dentro do Kairos não existem: os estúdios só liberam nos serviços deles.
 - O player encaixa na aba e, ao trocar de aba, vai para o canto e continua tocando. Rádio e TV não tocam juntas.
 - O vídeo dos canais passa pelo próprio Kairos (muitos canais não liberam o navegador tocar direto), mas só para endereços da lista de canais.
-- No chat: "coloca um canal de notícias", "TV do Japão", "um filme de terror", "desliga a TV".
+- No chat: "coloca um canal de notícias", "TV do Japão", "um filme de terror", "um filme dublado" (vai para um canal de filmes dublados), "desliga a TV".
 
 **Favoritos.** Estrela ☆ em canais, filmes, rádios (no player e na ficha do globo) e câmeras. Aparecem na seção ⭐ Favoritos da TV, no grupo ⭐ Favoritas das Câmeras e numa lista embaixo do player de rádio (mesmo sem nada tocando). Ficam em `%APPDATA%\kairos\favoritos.json`. No chat: "quais são meus favoritos?", "toca minha rádio favorita", "coloca meu canal favorito".
 

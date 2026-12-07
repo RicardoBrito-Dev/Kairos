@@ -481,6 +481,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tv-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tv-filters select, .tv-filters input { background: rgba(10, 16, 32, 0.8); border: 1px solid var(--line); border-radius: 9px; color: var(--text); padding: 8px 10px; font: inherit; font-size: 13px; outline: 0; }
 .tv-filters input { flex: 1; min-width: 180px; }
+.tv-filters input[type="checkbox"] { flex: none; min-width: 0; padding: 0; }
 .tv-filters input:focus, .tv-filters select:focus { border-color: rgba(56, 225, 255, 0.5); }
 .tv-count { font-size: 12px; color: var(--muted); }
 .tv-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; }
@@ -514,6 +515,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .movie-card small { font-size: 11px; color: var(--muted); }
 .tv-more { grid-column: 1 / -1; justify-self: center; padding: 8px 20px; flex: none; }
 
+.tv-films { overflow-y: auto; padding-bottom: 14px; }
+.tv-films .movie-grid { flex: none; overflow: visible; }
+.tv-films h4, .films-block h4 { margin: 4px 0 8px; font-size: 13px; font-weight: 600; }
+.tv-films h4 small { font-weight: 400; color: var(--muted); font-size: 11px; margin-left: 6px; }
+.movie-channels { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.movie-channels .tv-card { flex: 0 0 150px; }
+.free-services { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.free-services a { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(10, 16, 32, 0.6); color: var(--text); text-decoration: none; transition: border-color 0.2s; }
+.free-services a:hover { border-color: var(--accent); }
+.free-services b { font-size: 14px; }
+.free-services small { font-size: 11px; color: var(--muted); }
+.films-archive-title { margin-top: 8px !important; }
+.pt-badge { position: absolute; left: 6px; top: 6px; font-style: normal; font-size: 10px; font-weight: 700; padding: 2px 5px; border-radius: 4px; background: #1e9e5a; color: #fff; }
+.tv-filters select#tv-movie-order { min-width: 120px; }
 .tv-favs { overflow-y: auto; padding-bottom: 14px; }
 .tv-favs h4 { margin: 6px 0 0; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
 .tv-favs h4[hidden], .tv-favs .tv-empty[hidden] { display: none; }

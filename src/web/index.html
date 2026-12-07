@@ -229,10 +229,29 @@
               <h4 id="tv-fav-movies-title">Filmes</h4>
               <div class="movie-grid fav-grid" id="tv-fav-movies"></div>
             </section>
-            <section class="tv-section" id="tv-films" hidden>
+            <section class="tv-section tv-films" id="tv-films" hidden>
+              <div class="films-block">
+                <h4>📺 Canais de filmes 24 h dublados <small>passam filmes o tempo todo, em português</small></h4>
+                <div class="movie-channels" id="tv-movie-channels"><span class="muted small">Carregando…</span></div>
+              </div>
+              <div class="films-block">
+                <h4>🍿 Mais filmes grátis e legais <small>abrem no navegador</small></h4>
+                <div class="free-services">
+                  <a href="https://pluto.tv/br" target="_blank" rel="noopener"><b>Pluto TV</b><small>filmes e séries dublados, com anúncios</small></a>
+                  <a href="https://libreflix.org" target="_blank" rel="noopener"><b>Libreflix</b><small>filmes brasileiros independentes</small></a>
+                  <a href="https://www.spcineplay.com.br" target="_blank" rel="noopener"><b>Spcine Play</b><small>cinema brasileiro, grátis</small></a>
+                  <a href="https://www.itauculturalplay.com.br" target="_blank" rel="noopener"><b>Itaú Cultural Play</b><small>filmes nacionais, grátis</small></a>
+                </div>
+              </div>
+              <h4 class="films-archive-title">🎞️ Acervo de filmes em domínio público <small>Internet Archive</small></h4>
               <form class="tv-filters" id="tv-movie-form">
                 <input id="tv-movie-q" type="search" placeholder="Buscar filme (ex.: Nosferatu, Chaplin, zombie)…" />
                 <button type="submit" class="ghost small-btn">Buscar</button>
+                <label class="tv-check"><input type="checkbox" id="tv-movie-pt" /> Em português</label>
+                <select id="tv-movie-order" title="Ordem">
+                  <option value="vistos">Mais vistos</option>
+                  <option value="novos">Mais novos</option>
+                </select>
                 <span class="tv-count" id="tv-movie-count"></span>
               </form>
               <div class="chips-row" id="tv-genres"></div>

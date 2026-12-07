@@ -29,9 +29,18 @@ export const tv = tool(
     const q = String(busca ?? '').trim()
 
     if (acao === 'filme') {
+      // Dublado, em português ou mais novo: os canais de filmes do Brasil (o acervo grátis é de filmes antigos).
+      if (/dublad|portugu|novo|recente|lançamento|lancamento/i.test(q)) {
+        const chans = await searchChannels({ country: 'BR', category: 'movies', limit: 40 })
+        const pick = chans.list.find((c) => c.status === 'ok') ?? chans.list.find((c) => c.status !== 'off')
+        if (pick) {
+          emitUi({ tab: 'tv', channel: pick.id, section: 'aovivo', country: 'BR', category: 'movies' })
+          return `Colocando ${pick.name}, canal que passa filmes dublados o dia todo. Filmes novos sob demanda e grátis só existem em serviços como Pluto TV e Libreflix (atalhos na aba TV, em Filmes).`
+        }
+      }
       const genre = Object.keys(GENRES).find((g) => g !== 'todos' && normalize(q).includes(g.slice(0, 5)))
       const found = await searchMovies(genre ? { genre } : { q })
-      if (!found.list.length) return `Não achei filme grátis para "${q}". O acervo é de filmes antigos em domínio público.`
+      if (!found.list.length) return `Não achei filme grátis para "${q}". O acervo é de filmes antigos em domínio público; para dublados, os canais de filmes 24 h ficam na aba TV, em Filmes.`
       const pick = found.list[0]
       emitUi({ tab: 'tv', movie: pick, section: 'filmes', ...(genre ? { genre } : { q }) })
       return `Colocando ${pick.title}${pick.year ? ` (${pick.year})` : ''}. Outros: ${found.list

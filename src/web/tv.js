@@ -35,6 +35,9 @@
     filtersLoaded: false,
     genre: 'todos',
     movieQ: '',
+    moviePt: false,
+    movieOrder: 'vistos',
+    movieChannels: null,
     movies: [],
     moviePage: 1,
     playing: null, // { kind: 'channel'|'movie', item }
@@ -374,7 +377,7 @@
       $('tv-movies').innerHTML = '<div class="tv-empty">Buscando filmes…</div>'
     }
     document.querySelectorAll('#tv-genres button').forEach((b) => b.classList.toggle('on', b.dataset.genre === state.genre && !state.movieQ))
-    const p = new URLSearchParams({ q: state.movieQ, genero: state.movieQ ? '' : state.genre, pagina: String(state.moviePage) })
+    const p = new URLSearchParams({ q: state.movieQ, genero: state.movieQ ? '' : state.genre, pagina: String(state.moviePage), pt: state.moviePt ? '1' : '', ordem: state.movieOrder })
     const data = await api(`/api/tv/filmes?${p}`).catch((e) => ({ error: e.message }))
     if (data.error) {
       $('tv-movies').innerHTML = `<div class="tv-empty">Não consegui buscar filmes: ${esc(data.error)}</div>`
@@ -409,7 +412,7 @@
     const card = document.createElement('button')
     card.className = 'movie-card'
     card.title = m.description
-    card.innerHTML = `<span class="poster"><img src="${esc(m.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer"></span><b>${esc(m.title)}</b><small>${esc(m.year)}</small>`
+    card.innerHTML = `<span class="poster"><img src="${esc(m.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">${m.portuguese ? '<i class="pt-badge">PT</i>' : ''}</span><b>${esc(m.title)}</b><small>${esc(m.year)}</small>`
     if (window.KairosFavs) card.querySelector('.poster').append(window.KairosFavs.star('filme', m, m.title, 'corner'))
     card.onclick = () => playMovie(m)
     return card
@@ -436,6 +439,48 @@
 
   window.KairosFavs?.onChange(() => state.section === 'favoritos' && renderFavs())
 
+  /** Canais de filmes do Brasil (Pluto TV e outros), com o mesmo teste de "funcionando". */
+  async function loadMovieChannels() {
+    const box = $('tv-movie-channels')
+    const data = await api('/api/tv/canais?pais=BR&categoria=movies').catch(() => null)
+    if (!data?.list) {
+      box.innerHTML = '<span class="muted small">Não consegui carregar os canais de filmes.</span>'
+      return
+    }
+    state.movieChannels = data.list
+    renderMovieChannels()
+    pollMovieChannels()
+  }
+
+  function renderMovieChannels() {
+    const box = $('tv-movie-channels')
+    const list = (state.movieChannels ?? []).filter((c) => c.status !== 'off').sort((a, b) => (a.status === 'ok' ? -1 : 0) - (b.status === 'ok' ? -1 : 0))
+    box.innerHTML = list.length ? '' : `<span class="muted small">${(state.movieChannels ?? []).some((c) => c.status === 'checking') ? 'Testando os canais…' : 'Nenhum canal de filmes do Brasil respondeu agora.'}</span>`
+    for (const c of list) box.append(channelCard(c))
+  }
+
+  let movieChannelsTimer = null
+  function pollMovieChannels() {
+    clearTimeout(movieChannelsTimer)
+    const checking = (state.movieChannels ?? []).filter((c) => c.status === 'checking')
+    if (!checking.length || state.section !== 'filmes') return
+    movieChannelsTimer = setTimeout(async () => {
+      const data = await api(`/api/tv/status?ids=${encodeURIComponent(checking.map((c) => c.id).join(','))}`).catch(() => null)
+      if (data?.status) for (const c of state.movieChannels) if (data.status[c.id]) c.status = data.status[c.id]
+      renderMovieChannels()
+      pollMovieChannels()
+    }, 2500)
+  }
+
+  $('tv-movie-pt').onchange = (e) => {
+    state.moviePt = e.target.checked
+    loadMovies()
+  }
+  $('tv-movie-order').onchange = (e) => {
+    state.movieOrder = e.target.value
+    loadMovies()
+  }
+
   $('tv-movie-form').addEventListener('submit', (e) => {
     e.preventDefault()
     state.movieQ = $('tv-movie-q').value.trim()
@@ -454,6 +499,8 @@
     $('tv-favs').hidden = name !== 'favoritos'
     if (name === 'favoritos') window.KairosFavs?.ready.then(renderFavs)
     if (name === 'filmes' && !state.movies.length) loadMovies()
+    if (name === 'filmes' && !state.movieChannels) loadMovieChannels()
+    else if (name === 'filmes') pollMovieChannels()
     if (name === 'aovivo' && !state.channels.length) loadChannels()
   }
 
