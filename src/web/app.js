@@ -22,6 +22,12 @@ const STEP_LABELS = {
   resumo_do_dia: 'Montando o resumo do dia',
   futebol: 'Vendo os jogos',
   detetive_do_pc: 'Investigando o PC',
+  tv_lg: 'Falando com a TV',
+  encomendas: 'Rastreando encomendas',
+  rede_de_casa: 'Olhando a rede de casa',
+  samples: 'Mexendo nos samples',
+  renomear_arquivos: 'Renomeando arquivos',
+  resumir_video: 'Assistindo o vídeo',
   cotacoes: 'Vendo as cotações',
   radio: 'Procurando a rádio',
   tv: 'Procurando na TV',
@@ -228,7 +234,7 @@ $('clear').onclick = async () => {
 
 const SOON = { dia: 'Dia a dia' }
 /** Abas com código próprio (cada uma liga e desliga suas atualizações). */
-const MODULES = { globo: () => window.KairosGlobe, painel: () => window.KairosPainel, notas: () => window.KairosNotas, cameras: () => window.KairosCameras, tv: () => window.KairosTv }
+const MODULES = { globo: () => window.KairosGlobe, painel: () => window.KairosPainel, notas: () => window.KairosNotas, cameras: () => window.KairosCameras, tv: () => window.KairosTv, casa: () => window.KairosCasa }
 
 // openTab é global (função no topo do script): o globo também usa, no botão "Abrir na aba Câmeras".
 function openTab(name) {
@@ -305,12 +311,15 @@ events.onmessage = (e) => {
     if (event.radio) window.KairosRadio?.play(event.radio)
     if (event.reminder) window.KairosReminders?.show(event.reminder)
     if (event.reminders) window.KairosReminders?.load()
+    if (event.toast) toast(event.toast)
+    if (event.packages) window.KairosCasa?.loadPackages()
     if (!event.tab) return
     openTab(event.tab)
     if (event.tab === 'globo') window.KairosGlobe?.handle(event)
     if (event.tab === 'cameras') window.KairosCameras?.handle(event)
     if (event.tab === 'painel') window.KairosPainel?.handle(event)
     if (event.tab === 'tv') window.KairosTv?.handle(event)
+    if (event.tab === 'casa') window.KairosCasa?.handle(event)
   } else if (event.type === 'learn') {
     toast(`🧠 Aprendi: ${event.facts.join('; ')}`)
     refreshFacts(event.facts)

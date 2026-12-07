@@ -89,6 +89,18 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 
 **Detetive do PC.** "O que aconteceu no PC hoje?", "por que o PC reiniciou de madrugada?", "o PC travou ontem?". Lê os registros do Windows e monta a linha do tempo: ligou, desligou, quem mandou reiniciar (você, um programa ou o Windows Update), desligamentos sem aviso (queda de energia, travamento), tela azul, suspensão, atualizações e programas que travaram, com um palpite da causa.
 
+**Aba Casa: TV LG.** Controle remoto da TV da sala (também pelo celular): ligar/desligar, volume, mudo, setas e OK, voltar, início, pausar, apps (YouTube, Netflix, Globoplay…), HDMI, tocar um vídeo do YouTube na TV pelo nome e mandar mensagem na tela. No chat: "liga a TV", "coloca lofi no YouTube da TV", "abre a Netflix na TV", "muda pra HDMI 2", "abaixa o volume da TV". Na primeira vez, com a TV ligada, clique em **Conectar** e aceite o pedido que aparece na TV. Na TV, ative **LG Connect Apps** e, para ligar pelo Kairos, **Ligar com Wi-Fi** (ou "Mobile TV On"). A chave da TV fica em `%APPDATA%\kairos\tv-lg.json`. Se o Kairos não achar a TV, ponha o IP dela em `KAIROS_TV_IP`.
+
+**Aba Casa: encomendas.** Guarde os códigos de rastreio com um nome ("rastreia AA123456789BR, é o tênis"). Com a chave grátis do **17TRACK** o Kairos confere sozinho de 2 em 2 horas e avisa quando o status muda (no PC e, com o ntfy, no celular). Para a chave: crie a conta em 17track.net (área de API), copie a "Access Key" (em Settings → Security) e ponha em `KAIROS_17TRACK` no `.env`. São 100 encomendas por mês de graça. Sem a chave, o Kairos guarda a lista e o "ver no site" abre o rastreio.
+
+**Aba Casa: rede de casa.** "Quem está no meu Wi-Fi?": lista os aparelhos conectados (nome, fabricante, IP), deixa dar apelido ("TV da sala") e liga aparelhos pela rede (Wake-on-LAN). Só olha a rede de casa: não tenta entrar em nada.
+
+**Samples.** "Escaneia meus samples em D:\Samples" separa tudo por tipo (kick, snare, 808, hi-hat, loop…) e descobre BPM e tom: pelo nome do arquivo e, nos .wav sem essa informação, ouvindo o áudio (BPM do loop pela duração, tom pelas notas, nota do 808 pelo grave). Depois: "acha um 808 em F", "loop 90 bpm em Lá menor", "mostra esse no Explorer", "organiza meus samples em D:\Samples Organizados" (copia separando por tipo/BPM/tom; os originais não mudam). Ponha a pasta em `KAIROS_SAMPLES` para não precisar dizer.
+
+**Renomear em lote.** "Renomeia os arquivos de D:\Beats tirando o (1) e o _", "numera os arquivos dessa pasta", "renomeia os loops com BPM e tom". Sempre mostra a prévia antes, pede confirmação e dá para desfazer ("desfaz a renomeação"). Não entra em subpastas nem mexe em pastas do sistema.
+
+**Resumo de vídeo.** "Resume esse vídeo: (link do YouTube)": pega a legenda do vídeo e resume com os pontos principais e o minuto de cada um. Bom para tutoriais de produção. Se o vídeo não tiver legenda, resume pelo título e descrição e avisa.
+
 **Abas, etapa 2: Painel do dia e Notas.**
 
 - **Painel**: saudação, clima com previsão de 5 dias (Open-Meteo), dólar, euro, bitcoin e ethereum (AwesomeAPI), card **Seu PC** (atualiza a cada 5 s: processador, memória, temperatura do processador (exata com o LibreHardwareMonitor aberto, aproximada sem ele), placa de vídeo NVIDIA com VRAM e temperatura, discos, apps que mais usam memória, rede, bateria e sistema), e as manchetes do Brasil (Google Notícias). Card **Mapa do tempo** com o mapa animado do Windy (vento, chuva, nuvens, temperatura, radar), centrado na sua cidade; dá para esconder. Atualiza sozinho a cada 2 min. No chat: "mostra o mapa de chuva", "como tá o PC?", "quanto tá o dólar?", "quais as notícias?", "notícias do Flamengo".
@@ -154,6 +166,7 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 | `src/server.ts` | Interface: servidor local que liga a página ao agente |
 | `src/web/` | A página (HTML, CSS, a esfera e o globo em JavaScript) |
 | `src/geo.ts` | Dados ao vivo do globo (USGS, ISS, NASA, aviões) |
+| `src/lgtv.ts`, `src/ws.ts` | TV LG (protocolo SSAP) e o cliente WebSocket sem pacotes |
 | `src/space.ts` | Satélites, furacões, foguetes, cabos e busca de lugar (guardados em `%APPDATA%\kairos\cache`) |
 | `src/ui.ts` | Ponte para as ferramentas mexerem na tela |
 | `src/mobile.ts` | Modo celular: pareamento por QR, sessões, endereços na rede |
@@ -178,3 +191,9 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 5. ~~Interface~~ (feito; Electron com bandeja e atalho global fica para depois)
 6. Abas: ~~Globo~~ · ~~Painel do dia e Notas~~ · ~~Câmeras ao vivo~~ · ~~TV~~ (feito) · Dia a dia (música, Xeque Mate, canal)
 7. Voz e Electron (bandeja e atalho global)
+
+## Créditos
+
+- O pedido de pareamento da TV LG (manifesto e assinatura públicos do app de controle da LG) foi copiado da biblioteca [aiowebostv](https://github.com/home-assistant-libs/aiowebostv), licença Apache 2.0.
+- A tabela de fabricantes pelo MAC (`src/oui.json`) vem do registro público do IEEE, no formato usado pelo Horizonte.
+- Cabos submarinos: TeleGeography (CC BY-NC-SA, uso pessoal). Satélites: CelesTrak. Furacões: GDACS. Foguetes: The Space Devs. Busca de lugar: Photon/OpenStreetMap. Futebol: ESPN.

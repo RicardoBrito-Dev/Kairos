@@ -68,6 +68,7 @@
           <button class="tab" data-tab="cameras" role="tab">Câmeras</button>
           <button class="tab" data-tab="notas" role="tab">Notas</button>
           <button class="tab" data-tab="tv" role="tab">TV</button>
+          <button class="tab" data-tab="casa" role="tab">Casa</button>
           <button class="tab soon" data-tab="dia" role="tab" title="Em breve">Dia a dia</button>
         </nav>
 
@@ -305,6 +306,49 @@
           </div>
         </div>
 
+        <div class="view" data-view="casa">
+          <div class="painel casa" id="casa">
+            <div class="cards">
+              <section class="card remote" id="card-tvlg">
+                <div class="card-top"><h3>📺 TV da sala (LG)</h3><button class="ghost small-btn" id="tvlg-pair" type="button">Conectar</button></div>
+                <p class="muted small" id="tvlg-status">Carregando…</p>
+                <div class="remote-row">
+                  <button data-tv="ligar" title="Ligar">⏻ Ligar</button>
+                  <button data-tv="desligar" title="Desligar">⏼ Desligar</button>
+                  <button data-tv="mudo" title="Mudo">🔇</button>
+                </div>
+                <div class="remote-pad">
+                  <span></span><button data-btn="UP">▲</button><span></span>
+                  <button data-btn="LEFT">◀</button><button data-btn="ENTER" class="ok">OK</button><button data-btn="RIGHT">▶</button>
+                  <button data-btn="BACK" title="Voltar">↩</button><button data-btn="DOWN">▼</button><button data-btn="HOME" title="Início">⌂</button>
+                </div>
+                <div class="remote-row">
+                  <button data-tv="diminuir_volume" data-val="2">🔉 −</button>
+                  <button data-tv="pausar" title="Pausar">❚❚</button>
+                  <button data-tv="continuar">▶</button>
+                  <button data-tv="aumentar_volume" data-val="2">🔊 +</button>
+                </div>
+                <div class="remote-apps">
+                  <button data-app="YouTube">YouTube</button><button data-app="Netflix">Netflix</button><button data-app="Globoplay">Globoplay</button><button data-app="Prime Video">Prime</button><button data-app="Disney">Disney+</button><button data-app="Spotify">Spotify</button><button data-input="HDMI 1">HDMI 1</button><button data-input="HDMI 2">HDMI 2</button>
+                </div>
+                <form class="remote-form" id="tvlg-yt"><input id="tvlg-yt-q" type="text" placeholder="Tocar no YouTube da TV…" /><button class="ghost small-btn" type="submit">▶ Tocar</button></form>
+                <form class="remote-form" id="tvlg-msg"><input id="tvlg-msg-q" type="text" maxlength="200" placeholder="Mandar mensagem na tela da TV…" /><button class="ghost small-btn" type="submit">Enviar</button></form>
+              </section>
+              <section class="card packages" id="card-pkgs">
+                <div class="card-top"><h3>📦 Encomendas</h3><button class="ghost small-btn" id="pkg-refresh" type="button">Atualizar</button></div>
+                <ul class="pkg-list" id="pkg-list"><li class="muted">Carregando…</li></ul>
+                <form class="remote-form" id="pkg-form"><input id="pkg-code" type="text" placeholder="Código de rastreio" required /><input id="pkg-name" type="text" placeholder="Nome (ex.: tênis)" /><button class="ghost small-btn" type="submit">Adicionar</button></form>
+                <p class="muted small" id="pkg-hint"></p>
+              </section>
+              <section class="card network" id="card-net">
+                <div class="card-top"><h3>📶 Rede de casa</h3><button class="ghost small-btn" id="net-scan" type="button">Procurar aparelhos</button></div>
+                <p class="muted small" id="net-status">Clique em "Procurar aparelhos" para ver quem está no seu Wi-Fi (leva uns 15 s).</p>
+                <ul class="net-list" id="net-list"></ul>
+              </section>
+            </div>
+          </div>
+        </div>
+
         <div class="view" data-view="soon">
           <div class="soon-box">
             <h2 id="soon-title">Em breve</h2>
@@ -377,6 +421,7 @@
     <script src="notas.js"></script>
     <script src="cameras.js"></script>
     <script src="tv.js"></script>
+    <script src="casa.js"></script>
     <script src="celular.js"></script>
   </body>
 </html>

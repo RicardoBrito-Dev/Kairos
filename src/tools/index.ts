@@ -19,6 +19,9 @@ import { energia, executarPowershell, statusDoPc } from './sistema.ts'
 import { lembretes, resumoDoDia } from './lembretes.ts'
 import { detetiveDoPc } from './detetive.ts'
 import { futebol } from './futebol.ts'
+import { tvLg } from './tvlg.ts'
+import { encomendas, redeDeCasa } from './casa.ts'
+import { renomearArquivos, resumirVideo, samples } from './producao.ts'
 
 export const TOOLS: Tool[] = [
   dataEHora,
@@ -26,6 +29,12 @@ export const TOOLS: Tool[] = [
   lembretes,
   resumoDoDia,
   futebol,
+  tvLg,
+  encomendas,
+  resumirVideo,
+  samples,
+  renomearArquivos,
+  redeDeCasa,
   globo,
   cameras,
   radio,

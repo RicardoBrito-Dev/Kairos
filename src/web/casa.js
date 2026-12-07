@@ -1,0 +1,185 @@
+// Aba Casa: controle remoto da TV LG, encomendas e aparelhos da rede de casa.
+// Funciona igual no celular (pareado), então o celular vira controle da TV.
+
+;(() => {
+  const $ = (id) => document.getElementById(id)
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+  const api = (path, init) =>
+    window.KairosApi(path, init).then(async (r) => {
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d?.error ?? `erro ${r.status}`)
+      return d
+    })
+  const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) })
+
+  // -------------------------------------------------------------------------
+  // TV LG
+  // -------------------------------------------------------------------------
+
+  let busy = false
+
+  async function tv(acao, valor = '') {
+    if (busy && acao !== 'botao') return
+    busy = true
+    $('tvlg-status').textContent = '…'
+    try {
+      const r = await post('/api/casa/tv', { acao, valor })
+      $('tvlg-status').textContent = r.text
+      if (acao === 'conectar') $('tvlg-pair').textContent = 'Reconectar'
+    } catch (e) {
+      $('tvlg-status').textContent = `Não deu: ${e.message}`
+    } finally {
+      busy = false
+    }
+  }
+
+  async function loadTv(withStatus = true) {
+    try {
+      const t = await api('/api/casa/tv')
+      $('tvlg-pair').textContent = t.paired ? 'Reconectar' : 'Conectar'
+      if (!t.paired) {
+        $('tvlg-status').textContent = 'Ainda não conectado. Com a TV ligada e "LG Connect Apps" ativo, clique em Conectar e aceite o pedido na tela da TV.'
+        return
+      }
+      $('tvlg-status').textContent = `TV em ${t.ip}${t.mac ? '' : ' (MAC ainda desconhecido: "Ligar" só funciona depois de conectar com ela ligada)'}`
+      if (withStatus) {
+        const r = await post('/api/casa/tv', { acao: 'status' })
+        $('tvlg-status').textContent = r.text
+      }
+    } catch (e) {
+      $('tvlg-status').textContent = `Erro: ${e.message}`
+    }
+  }
+
+  $('tvlg-pair').onclick = () => {
+    $('tvlg-status').textContent = 'Procurando a TV… quando aparecer o pedido na tela dela, aceite com o controle.'
+    tv('conectar')
+  }
+  document.querySelectorAll('[data-tv]').forEach((b) => (b.onclick = () => tv(b.dataset.tv, b.dataset.val ?? '')))
+  document.querySelectorAll('[data-btn]').forEach((b) => (b.onclick = () => tv('botao', b.dataset.btn)))
+  document.querySelectorAll('[data-app]').forEach((b) => (b.onclick = () => tv('abrir_app', b.dataset.app)))
+  document.querySelectorAll('[data-input]').forEach((b) => (b.onclick = () => tv('entrada', b.dataset.input)))
+  $('tvlg-yt').onsubmit = (e) => {
+    e.preventDefault()
+    const q = $('tvlg-yt-q').value.trim()
+    if (q) tv('youtube', q)
+  }
+  $('tvlg-msg').onsubmit = (e) => {
+    e.preventDefault()
+    const q = $('tvlg-msg-q').value.trim()
+    if (!q) return
+    tv('mensagem', q)
+    $('tvlg-msg-q').value = ''
+  }
+
+  // -------------------------------------------------------------------------
+  // Encomendas
+  // -------------------------------------------------------------------------
+
+  const ago = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')
+
+  async function loadPackages() {
+    try {
+      const d = await api('/api/casa/encomendas')
+      const list = $('pkg-list')
+      list.innerHTML = d.items.length
+        ? d.items
+            .map((p) => {
+              const st = d.status[p.status] ?? p.status
+              const cls = p.status === 'Delivered' ? 'ok' : /Exception|DeliveryFailure|Expired/.test(p.status) ? 'bad' : ''
+              const last = p.last?.text ? `${esc(p.last.text)}${p.last.where ? ` · ${esc(p.last.where)}` : ''}${p.last.at ? ` · ${ago(p.last.at)}` : ''}` : ''
+              return `<li><span>${p.status === 'Delivered' ? '✅' : '📦'}</span><div class="pkg-main"><span>${esc(p.name)} <small>${esc(p.code)}${p.carrier ? ` · ${esc(p.carrier)}` : ''}</small></span><span class="pkg-status ${cls}">${esc(st)}</span>${last ? `<small>${last}</small>` : ''}${p.error ? `<small>⚠ ${esc(p.error)}</small>` : ''}<small><a href="${esc(p.url)}" target="_blank" rel="noopener">ver no site</a></small></div><button type="button" data-del="${esc(p.code)}" title="Remover">✕</button></li>`
+            })
+            .join('')
+        : '<li class="muted">Nenhuma encomenda. Adicione o código aqui ou diga: "rastreia o código AA123456789BR, é o tênis".</li>'
+      list.querySelectorAll('[data-del]').forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/casa/encomendas?codigo=${encodeURIComponent(b.dataset.del)}`, { method: 'DELETE' }).catch(() => {})
+          loadPackages()
+        }
+      })
+      $('pkg-refresh').hidden = !d.key
+      $('pkg-hint').textContent = d.key
+        ? 'Confiro sozinho de 2 em 2 horas e aviso quando o status mudar.'
+        : 'Sem a chave grátis do 17TRACK eu só guardo a lista (o "ver no site" abre o rastreio). Veja "Encomendas" no README para ativar os avisos.'
+    } catch (e) {
+      $('pkg-list').innerHTML = `<li class="muted">Erro: ${esc(e.message)}</li>`
+    }
+  }
+
+  $('pkg-form').onsubmit = async (e) => {
+    e.preventDefault()
+    try {
+      await post('/api/casa/encomendas', { codigo: $('pkg-code').value, nome: $('pkg-name').value })
+      $('pkg-code').value = ''
+      $('pkg-name').value = ''
+      loadPackages()
+    } catch (err) {
+      window.toast?.(`Não deu: ${err.message}`)
+    }
+  }
+  $('pkg-refresh').onclick = async () => {
+    $('pkg-refresh').disabled = true
+    await post('/api/casa/encomendas/atualizar', {}).catch((e) => window.toast?.(`Não deu: ${e.message}`))
+    $('pkg-refresh').disabled = false
+    loadPackages()
+  }
+
+  // -------------------------------------------------------------------------
+  // Rede de casa
+  // -------------------------------------------------------------------------
+
+  function renderNet(scan) {
+    if (!scan) return
+    const on = scan.devices.filter((d) => d.online).length
+    $('net-status').textContent = `${on} aparelhos conectados agora na rede ${scan.iface.alias} (${scan.devices.length} vistos) · ${new Date(scan.at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Clique no nome para dar um apelido.`
+    $('net-list').innerHTML = scan.devices
+      .map(
+        (d) =>
+          `<li><span class="net-dot ${d.online ? '' : 'off'}" title="${d.online ? 'conectado' : 'visto há pouco'}"></span><div class="net-main"><span class="net-name" data-mac="${esc(d.mac)}" title="Dar apelido">${esc(d.label)}${d.self ? ' (este PC)' : ''}${d.gateway ? ' (roteador)' : ''}</span><small>${esc(d.ip)} · ${esc(d.hostname && d.hostname !== d.label ? `${d.hostname} · ` : '')}${esc(d.vendor)}</small></div>${d.self || d.gateway ? '' : `<button type="button" data-wake="${esc(d.mac)}" title="Ligar pela rede (Wake-on-LAN)">⏻</button>`}</li>`
+      )
+      .join('')
+    $('net-list').querySelectorAll('.net-name').forEach((el) => {
+      el.onclick = async () => {
+        const name = prompt('Apelido para este aparelho (vazio apaga):', el.textContent.replace(/ \((este PC|roteador)\)$/, ''))
+        if (name === null) return
+        await post('/api/casa/rede/apelido', { mac: el.dataset.mac, nome: name }).catch(() => {})
+        el.firstChild.textContent = name || el.textContent
+      }
+    })
+    $('net-list').querySelectorAll('[data-wake]').forEach((b) => {
+      b.onclick = async () => {
+        const r = await post('/api/casa/rede/ligar', { mac: b.dataset.wake }).catch((e) => ({ text: `Não deu: ${e.message}` }))
+        window.toast?.(r.text)
+      }
+    })
+  }
+
+  $('net-scan').onclick = async () => {
+    $('net-scan').disabled = true
+    $('net-status').textContent = 'Procurando aparelhos na rede… (uns 15 segundos)'
+    try {
+      renderNet(await post('/api/casa/rede', {}))
+    } catch (e) {
+      $('net-status').textContent = `Não deu: ${e.message}`
+    } finally {
+      $('net-scan').disabled = false
+    }
+  }
+
+  window.KairosCasa = {
+    activate() {
+      loadTv(false)
+      loadPackages()
+      api('/api/casa/rede').then(renderNet).catch(() => {})
+    },
+    deactivate() {},
+    loadPackages,
+    handle(event) {
+      if (event.section === 'rede') api('/api/casa/rede').then(renderNet).catch(() => {})
+      if (event.section === 'encomendas') loadPackages()
+      const el = $(event.section === 'rede' ? 'card-net' : event.section === 'encomendas' ? 'card-pkgs' : 'card-tvlg')
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
+})()

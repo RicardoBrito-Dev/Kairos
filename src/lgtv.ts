@@ -1,0 +1,482 @@
+// Controle da TV LG (webOS) pela rede de casa: o mesmo protocolo (SSAP) do app LG ThinQ / controle
+// pelo celular. Na TV precisa estar ligado: "LG Connect Apps" e, para ligar pelo Kairos, "Ligar com
+// Wi-Fi" (ou "Ligar via rede"/"Mobile TV On").
+//
+// Primeira vez: o Kairos acha a TV na rede (SSDP), a TV mostra um aviso pedindo para permitir e,
+// ao aceitar no controle, ela devolve uma chave que fica em tv-lg.json (pasta de dados do Kairos).
+// O pedido de registro (manifesto e assinatura) é o público usado por apps de controle da LG;
+// copiado da biblioteca aiowebostv (Apache 2.0, github.com/home-assistant-libs/aiowebostv).
+
+import { createSocket } from 'node:dgram'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { networkInterfaces } from 'node:os'
+import { dataDir } from './memory.ts'
+import { isWindows, run } from './os.ts'
+import { openSocket, type MiniSocket } from './ws.ts'
+
+const SIGNATURE =
+  'eyJhbGdvcml0aG0iOiJSU0EtU0hBMjU2Iiwia2V5SWQiOiJ0ZXN0LXNpZ25pbmctY2VydCIsInNpZ25hdHVyZVZlcnNpb24iOjF9.hrVRgjCwXVvE2OOSpDZ58hR' +
+  '+59aFNwYDyjQgKk3auukd7pcegmE2CzPCa0bJ0ZsRAcKkCTJrWo5iDzNhMBWRyaMOv5zWSrthlf7G128qvIlpMT0YNY+n/FaOHE73uLrS/g7swl3/qH/BGFG2Hu4' +
+  'RlL48eb3lLKqTt2xKHdCs6Cd4RMfJPYnzgvI4BNrFUKsjkcu+WD4OO2A27Pq1n50cMchmcaXadJhGrOqH5YmHdOCj5NSHzJYrsW0HPlpuAx/ECMeIZYDh6RMqaFM' +
+  '2DXzdKX9NmmyqzJ3o/0lkk/N97gfVRLW5hA29yeAwaCViZNCP8iC9aO0q9fQojoa7NQnAtw=='
+
+const PERMISSIONS = [
+  'LAUNCH', 'LAUNCH_WEBAPP', 'APP_TO_APP', 'CLOSE', 'TEST_OPEN', 'TEST_PROTECTED', 'CONTROL_AUDIO', 'CONTROL_DISPLAY',
+  'CONTROL_INPUT_JOYSTICK', 'CONTROL_INPUT_MEDIA_RECORDING', 'CONTROL_INPUT_MEDIA_PLAYBACK', 'CONTROL_INPUT_TV', 'CONTROL_POWER',
+  'CONTROL_TV_SCREEN', 'READ_APP_STATUS', 'READ_CURRENT_CHANNEL', 'READ_INPUT_DEVICE_LIST', 'READ_NETWORK_STATE', 'READ_RUNNING_APPS',
+  'READ_TV_CHANNEL_LIST', 'WRITE_NOTIFICATION_TOAST', 'READ_POWER_STATE', 'READ_COUNTRY_INFO', 'CONTROL_INPUT_TEXT',
+  'CONTROL_MOUSE_AND_KEYBOARD', 'READ_INSTALLED_APPS', 'READ_SETTINGS'
+]
+const SIGNED_PERMISSIONS = [
+  'TEST_SECURE', 'CONTROL_INPUT_TEXT', 'CONTROL_MOUSE_AND_KEYBOARD', 'READ_INSTALLED_APPS', 'READ_LGE_SDX', 'READ_NOTIFICATIONS',
+  'SEARCH', 'WRITE_SETTINGS', 'WRITE_NOTIFICATION_ALERT', 'CONTROL_POWER', 'READ_CURRENT_CHANNEL', 'READ_RUNNING_APPS',
+  'READ_UPDATE_INFO', 'UPDATE_FROM_REMOTE_APP', 'READ_LGE_TV_INPUT_EVENTS', 'READ_TV_CURRENT_TIME'
+]
+
+function registration(clientKey: string | undefined, signed: boolean): object {
+  const manifest: Record<string, unknown> = signed
+    ? {
+        appVersion: '1.1',
+        manifestVersion: 1,
+        permissions: PERMISSIONS,
+        signatures: [{ signature: SIGNATURE, signatureVersion: 1 }],
+        signed: {
+          appId: 'com.lge.test',
+          created: '20140509',
+          localizedAppNames: { '': 'LG Remote App', 'ko-KR': '리모컨 앱', 'zxx-XX': 'ЛГ Rэмotэ AПП' },
+          localizedVendorNames: { '': 'LG Electronics' },
+          permissions: SIGNED_PERMISSIONS,
+          serial: '2f930e2d2cfe083771f68e4fe7bb07',
+          vendorId: 'com.lge'
+        }
+      }
+    : // Firmwares mais novos recusam a assinatura: vai sem ela, com todas as permissões juntas.
+      { appVersion: '1.1', manifestVersion: 1, permissions: [...new Set([...PERMISSIONS, ...SIGNED_PERMISSIONS])].sort() }
+  return { type: 'register', id: 'register_0', payload: { forcePairing: false, pairingType: 'PROMPT', manifest, 'client-key': clientKey || undefined } }
+}
+
+// ---------------------------------------------------------------------------
+// Configuração guardada
+// ---------------------------------------------------------------------------
+
+interface Saved {
+  ip?: string
+  mac?: string
+  clientKey?: string
+  name?: string
+  /** Última porta que funcionou: 3001 (segura) ou 3000. */
+  secure?: boolean
+}
+
+const FILE = () => join(dataDir(), 'tv-lg.json')
+function load(): Saved {
+  try {
+    return JSON.parse(readFileSync(FILE(), 'utf-8'))
+  } catch {
+    return {}
+  }
+}
+function save(s: Saved): void {
+  if (!existsSync(dataDir())) mkdirSync(dataDir(), { recursive: true })
+  writeFileSync(FILE(), JSON.stringify(s, null, 2), 'utf-8')
+}
+
+export function savedTv(): Saved {
+  const s = load()
+  const ip = process.env.KAIROS_TV_IP?.trim() || s.ip
+  const mac = process.env.KAIROS_TV_MAC?.trim() || s.mac
+  return { ...s, ip, mac }
+}
+
+// ---------------------------------------------------------------------------
+// Achar a TV na rede (SSDP)
+// ---------------------------------------------------------------------------
+
+export function discover(waitMs = 3000): Promise<{ ip: string; name: string }[]> {
+  return new Promise((resolve) => {
+    const found = new Map<string, string>()
+    const sock = createSocket({ type: 'udp4', reuseAddr: true })
+    const finish = () => {
+      try {
+        sock.close()
+      } catch {
+        /* já fechado */
+      }
+      resolve([...found].map(([ip, name]) => ({ ip, name })))
+    }
+    sock.on('error', finish)
+    sock.on('message', (msg, rinfo) => {
+      const text = msg.toString('latin1')
+      if (/webos-second-screen|LG Smart TV|webOS/i.test(text)) found.set(rinfo.address, text.match(/^SERVER:\s*(.+)$/im)?.[1]?.trim() ?? 'TV LG')
+    })
+    sock.bind(0, () => {
+      const query = Buffer.from(
+        'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: urn:lge-com:service:webos-second-screen:1\r\n\r\n'
+      )
+      for (let i = 0; i < 3; i++) setTimeout(() => sock.send(query, 1900, '239.255.255.250', () => {}), i * 300)
+      setTimeout(finish, waitMs)
+    })
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Ligar pela rede (Wake-on-LAN) e achar o MAC
+// ---------------------------------------------------------------------------
+
+export function normalizeMac(mac: string): string {
+  const hex = String(mac ?? '').replace(/[^0-9a-f]/gi, '').toUpperCase()
+  return hex.length === 12 ? hex.match(/../g)!.join(':') : ''
+}
+
+/** "Pacote mágico": 6 x FF e 16 x o MAC, mandado para a rede toda. */
+export function wake(mac: string, ip?: string): Promise<void> {
+  const m = normalizeMac(mac)
+  if (!m) return Promise.reject(new Error('MAC inválido'))
+  const bytes = Buffer.from(m.replace(/:/g, ''), 'hex')
+  const packet = Buffer.concat([Buffer.alloc(6, 0xff), ...Array.from({ length: 16 }, () => bytes)])
+  const targets = new Set(['255.255.255.255'])
+  // O endereço de "todos" da rede de casa (ex.: 192.168.0.255) funciona em mais roteadores.
+  for (const list of Object.values(networkInterfaces()))
+    for (const a of list ?? [])
+      if (a.family === 'IPv4' && !a.internal && /^(10|172|192)\./.test(a.address) && a.netmask) {
+        const ipN = a.address.split('.').map(Number)
+        const mask = a.netmask.split('.').map(Number)
+        targets.add(ipN.map((o, i) => (o & mask[i]) | (~mask[i] & 255)).join('.'))
+      }
+  if (ip && /^\d+\.\d+\.\d+\.\d+$/.test(ip)) targets.add(ip.replace(/\.\d+$/, '.255'))
+  return new Promise((resolve) => {
+    const sock = createSocket('udp4')
+    sock.on('error', () => resolve())
+    sock.bind(0, () => {
+      sock.setBroadcast(true)
+      let pending = targets.size * 2
+      const done = () => {
+        if (--pending > 0) return
+        sock.close()
+        resolve()
+      }
+      for (const t of targets) for (const port of [9, 7]) sock.send(packet, port, t, done)
+    })
+  })
+}
+
+/** MAC de um IP da rede pela tabela do Windows (a TV precisa ter respondido há pouco). */
+export async function macOf(ip: string): Promise<string> {
+  if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip)) return ''
+  const r = isWindows ? await run('arp.exe', ['-a', ip], 8000) : await run('ip', ['neigh', 'show', ip], 8000)
+  const m = r.output.match(/([0-9a-f]{2}[:-]){5}[0-9a-f]{2}/i)
+  return m ? normalizeMac(m[0]) : ''
+}
+
+// ---------------------------------------------------------------------------
+// Conexão
+// ---------------------------------------------------------------------------
+
+type Pending = { resolve: (p: any) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }
+
+class Tv {
+  ip: string
+  sock: MiniSocket | null = null
+  pending = new Map<string, Pending>()
+  seq = 0
+  idle: NodeJS.Timeout | null = null
+  pointer: MiniSocket | null = null
+  constructor(ip: string) {
+    this.ip = ip
+  }
+
+  private async connectSocket(): Promise<MiniSocket> {
+    const s = load()
+    const order = s.secure === false ? [false, true] : [true, false]
+    let last: Error | null = null
+    for (const secure of order) {
+      try {
+        const sock = await openSocket(secure ? `wss://${this.ip}:3001` : `ws://${this.ip}:3000`, 6000)
+        if (s.secure !== secure) save({ ...load(), secure })
+        return sock
+      } catch (e) {
+        last = e as Error
+      }
+    }
+    throw new Error(`não consegui falar com a TV em ${this.ip} (${last?.message}). Ela está ligada e com "LG Connect Apps" ativo?`)
+  }
+
+  /** Conecta e registra. onPrompt é chamado quando a TV mostra o pedido de permissão. */
+  async connect(onPrompt?: () => void): Promise<void> {
+    if (this.sock?.open) return this.touch()
+    const sock = await this.connectSocket()
+    this.sock = sock
+    sock.onClose = () => {
+      this.sock = null
+      for (const p of this.pending.values()) p.reject(new Error('a conexão com a TV caiu'))
+      this.pending.clear()
+    }
+    sock.onMessage = (text) => this.onMessage(text)
+    const saved = load()
+    // Alguns firmwares pedem as informações do sistema antes do registro.
+    await this.raw({ id: 'sysinfo', type: 'request', uri: 'ssap://system/getSystemInfo', payload: {} }, 5000).catch(() => null)
+    let reply = await this.raw({ ...(registration(saved.clientKey, true) as object), id: 'register_0' }, 10_000, true)
+    if (reply.type === 'error') reply = await this.raw({ ...(registration(saved.clientKey, false) as object), id: 'register_0' }, 10_000, true)
+    if (reply.type === 'response' && reply.payload?.pairingType === 'PROMPT') {
+      onPrompt?.()
+      reply = await this.waitFor('register_0', 60_000)
+    }
+    if (reply.type !== 'registered') {
+      this.close()
+      throw new Error(reply.error ? `a TV recusou (${reply.error})` : 'a TV não aceitou o Kairos (o pedido na tela foi recusado ou expirou)')
+    }
+    const key = reply.payload?.['client-key']
+    if (key && key !== saved.clientKey) save({ ...load(), ip: this.ip, clientKey: key })
+    else if (load().ip !== this.ip) save({ ...load(), ip: this.ip })
+    this.touch()
+  }
+
+  /** Fecha sozinho depois de 2 min sem uso. */
+  private touch() {
+    if (this.idle) clearTimeout(this.idle)
+    this.idle = setTimeout(() => this.close(), 120_000)
+    this.idle.unref?.()
+  }
+
+  close() {
+    this.pointer?.close()
+    this.pointer = null
+    this.sock?.close()
+    this.sock = null
+  }
+
+  private onMessage(text: string) {
+    let msg: any
+    try {
+      msg = JSON.parse(text)
+    } catch {
+      return
+    }
+    const p = this.pending.get(String(msg.id))
+    if (!p) return
+    // O registro manda primeiro "response" (pedido na tela) e depois "registered".
+    if (msg.id === 'register_0' && msg.type === 'response' && msg.payload?.pairingType === 'PROMPT' && !(p as any).acceptPrompt) return
+    clearTimeout(p.timer)
+    this.pending.delete(String(msg.id))
+    p.resolve(msg)
+  }
+
+  private raw(msg: any, timeoutMs = 8000, acceptPrompt = false): Promise<any> {
+    return new Promise((resolve, reject) => {
+      if (!this.sock?.open) return reject(new Error('sem conexão com a TV'))
+      const timer = setTimeout(() => {
+        this.pending.delete(String(msg.id))
+        reject(new Error('a TV não respondeu a tempo'))
+      }, timeoutMs)
+      const entry: any = { resolve, reject, timer, acceptPrompt }
+      this.pending.set(String(msg.id), entry)
+      this.sock.send(JSON.stringify(msg))
+    })
+  }
+
+  private waitFor(id: string, timeoutMs: number): Promise<any> {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error('ninguém aceitou o pedido na TV a tempo (60 s)'))
+      }, timeoutMs)
+      this.pending.set(id, { resolve, reject, timer })
+    })
+  }
+
+  async request(uri: string, payload: object = {}): Promise<any> {
+    await this.connect()
+    const id = `k${++this.seq}`
+    const reply = await this.raw({ id, type: 'request', uri: `ssap://${uri}`, payload })
+    if (reply.type === 'error') throw new Error(reply.error || 'a TV recusou o comando')
+    if (reply.payload?.returnValue === false) throw new Error(reply.payload.errorText || 'a TV recusou o comando')
+    this.touch()
+    return reply.payload ?? {}
+  }
+
+  /** Botões do controle (setas, OK, voltar, home…): vão por uma segunda conexão. */
+  async button(name: string): Promise<void> {
+    await this.connect()
+    if (!this.pointer?.open) {
+      const r = await this.request('com.webos.service.networkinput/getPointerInputSocket')
+      const path = String(r.socketPath ?? '')
+      if (!path) throw new Error('a TV não abriu o canal dos botões')
+      // A TV às vezes devolve wss:// com a porta 3001; usa o que ela mandar.
+      this.pointer = await openSocket(path, 5000)
+    }
+    this.pointer.send(`type:button\nname:${name}\n\n`)
+  }
+}
+
+let tv: Tv | null = null
+
+/** A TV (acha na rede se ainda não souber o IP). */
+export async function getTv(): Promise<Tv> {
+  const s = savedTv()
+  let ip = s.ip
+  if (!ip) {
+    const found = await discover()
+    if (!found.length) throw new Error('não achei nenhuma TV LG na rede. Confira se a TV está ligada, no mesmo Wi-Fi, com "LG Connect Apps" ativo, ou ponha o IP dela em KAIROS_TV_IP no .env.')
+    ip = found[0].ip
+    save({ ...load(), ip, name: found[0].name })
+  }
+  if (!tv || tv.ip !== ip) {
+    tv?.close()
+    tv = new Tv(ip)
+  }
+  return tv
+}
+
+/** Guarda o MAC (para ligar pela rede depois), se ainda não tiver. */
+async function rememberMac(ip: string): Promise<void> {
+  if (savedTv().mac) return
+  const mac = await macOf(ip).catch(() => '')
+  if (mac) save({ ...load(), mac })
+}
+
+export async function pair(onPrompt: () => void): Promise<string> {
+  const t = await getTv()
+  await t.connect(onPrompt)
+  void rememberMac(t.ip)
+  const info = await t.request('system/getSystemInfo').catch(() => ({}))
+  return `${info.modelName ? `TV ${info.modelName}` : 'TV LG'} em ${t.ip}`
+}
+
+export async function powerOn(): Promise<string> {
+  const s = savedTv()
+  if (!s.mac) throw new Error('ainda não sei o MAC da TV para ligar pela rede. Conecte uma vez com ela ligada (ou ponha KAIROS_TV_MAC no .env).')
+  // Tenta algumas vezes: o Wi-Fi da TV demora a acordar.
+  for (let i = 0; i < 3; i++) {
+    await wake(s.mac, s.ip)
+    await new Promise((r) => setTimeout(r, 1500))
+  }
+  return 'Mandei o sinal para ligar. Se não ligar em alguns segundos, confira "Ligar com Wi-Fi" (ou "Mobile TV On") nas configurações da TV.'
+}
+
+// ---------------------------------------------------------------------------
+// Comandos prontos
+// ---------------------------------------------------------------------------
+
+export const BUTTONS = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'BACK', 'HOME', 'EXIT', 'MENU', 'INFO', 'PLAY', 'PAUSE', 'STOP', 'REWIND', 'FASTFORWARD', 'VOLUMEUP', 'VOLUMEDOWN', 'MUTE', 'CHANNELUP', 'CHANNELDOWN', 'RED', 'GREEN', 'YELLOW', 'BLUE', 'NETFLIX', 'AMAZON']
+
+export interface TvApp {
+  id: string
+  title: string
+}
+
+export async function apps(): Promise<TvApp[]> {
+  const t = await getTv()
+  const r = await t.request('com.webos.applicationManager/listLaunchPoints')
+  return (r.launchPoints ?? []).map((a: any) => ({ id: String(a.id), title: String(a.title) }))
+}
+
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]/g, '')
+
+/** Apelidos dos apps mais comuns → id na TV. */
+const APP_ALIASES: Record<string, string> = {
+  youtube: 'youtube.leanback.v4',
+  netflix: 'netflix',
+  primevideo: 'amazon',
+  prime: 'amazon',
+  amazon: 'amazon',
+  disney: 'com.disney.disneyplus-prod',
+  globoplay: 'globoplay',
+  spotify: 'spotify-beehive',
+  navegador: 'com.webos.app.browser',
+  browser: 'com.webos.app.browser',
+  internet: 'com.webos.app.browser',
+  tvaovivo: 'com.webos.app.livetv',
+  tv: 'com.webos.app.livetv',
+  hdmi1: 'com.webos.app.hdmi1',
+  hdmi2: 'com.webos.app.hdmi2',
+  hdmi3: 'com.webos.app.hdmi3'
+}
+
+export async function launch(name: string, params?: object): Promise<string> {
+  const t = await getTv()
+  const n = norm(name)
+  let id = APP_ALIASES[n]
+  let title = name
+  const list = await apps().catch(() => [] as TvApp[])
+  const hit = list.find((a) => a.id === id) ?? list.find((a) => norm(a.title) === n) ?? list.find((a) => norm(a.title).includes(n) || n.includes(norm(a.title)))
+  if (hit) {
+    id = hit.id
+    title = hit.title
+  }
+  if (!id) throw new Error(`não achei o app "${name}" na TV${list.length ? `. Tem: ${list.slice(0, 15).map((a) => a.title).join(', ')}` : ''}`)
+  await t.request('system.launcher/launch', { id, ...(params ?? {}) })
+  return title
+}
+
+/** Acha um vídeo no YouTube pelo texto (sem chave: lê a página de resultados). */
+export async function youtubeSearch(query: string): Promise<{ id: string; title: string } | null> {
+  const key = process.env.YOUTUBE_KEY?.trim()
+  if (key) {
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=1&q=${encodeURIComponent(query)}&key=${key}`, { signal: AbortSignal.timeout(10_000) })
+    const j: any = await r.json().catch(() => ({}))
+    const it = j.items?.[0]
+    if (it?.id?.videoId) return { id: it.id.videoId, title: it.snippet?.title ?? query }
+  }
+  const html = await (
+    await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&hl=pt-BR`, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36', 'Accept-Language': 'pt-BR,pt;q=0.9', Cookie: 'CONSENT=YES+1' },
+      signal: AbortSignal.timeout(12_000)
+    })
+  ).text()
+  const m = html.match(/"videoRenderer":\{"videoId":"([\w-]{11})"[\s\S]{0,800}?"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"/)
+  if (m) return { id: m[1], title: JSON.parse(`"${m[2]}"`) }
+  const id = html.match(/"videoId":"([\w-]{11})"/)?.[1]
+  return id ? { id, title: query } : null
+}
+
+export async function playYoutube(query: string): Promise<string> {
+  const v = /^[\w-]{11}$/.test(query) ? { id: query, title: query } : await youtubeSearch(query)
+  if (!v) throw new Error(`não achei "${query}" no YouTube`)
+  const t = await getTv()
+  await t.request('system.launcher/launch', { id: 'youtube.leanback.v4', contentId: v.id })
+  return v.title
+}
+
+export async function status(): Promise<{ ip: string; volume?: number; muted?: boolean; app?: string; model?: string }> {
+  const t = await getTv()
+  const [vol, app, info] = await Promise.all([
+    t.request('audio/getVolume').catch(() => ({})),
+    t.request('com.webos.applicationManager/getForegroundAppInfo').catch(() => ({})),
+    t.request('system/getSystemInfo').catch(() => ({}))
+  ])
+  const volume = vol.volumeStatus?.volume ?? vol.volume
+  const muted = vol.volumeStatus?.muteStatus ?? vol.muted
+  let appName = String(app.appId ?? '')
+  if (appName) {
+    const list = await apps().catch(() => [] as TvApp[])
+    appName = list.find((a) => a.id === appName)?.title ?? appName
+  }
+  return { ip: t.ip, volume: typeof volume === 'number' ? volume : undefined, muted: typeof muted === 'boolean' ? muted : undefined, app: appName || undefined, model: info.modelName }
+}
+
+export async function command(uri: string, payload: object = {}): Promise<any> {
+  return (await getTv()).request(uri, payload)
+}
+
+export async function press(button: string): Promise<void> {
+  const b = button.toUpperCase()
+  if (!BUTTONS.includes(b)) throw new Error(`botão desconhecido: ${button}`)
+  await (await getTv()).button(b)
+}
+
+export async function inputs(): Promise<{ id: string; label: string; connected: boolean }[]> {
+  const r = await command('tv/getExternalInputList')
+  return (r.devices ?? []).map((d: any) => ({ id: String(d.id), label: String(d.label ?? d.id), connected: Boolean(d.connected) }))
+}
+
+export function forgetTv(): void {
+  tv?.close()
+  tv = null
+  save({})
+}

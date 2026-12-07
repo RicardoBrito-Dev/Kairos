@@ -4,6 +4,10 @@
 // token aleatório que só a página do Kairos conhece. Sem isso, qualquer site aberto no
 // navegador poderia mandar comandos para o Kairos.
 
+import { tvLg } from './tools/tvlg.ts'
+import { addPackage, apiKey as trackKey, listPackages, refreshPackages, removePackages, startPackages, STATUS_PT, trackUrl } from './packages.ts'
+import { cachedScan, deviceLabel, scanNetwork, setNickname, wakeDevice } from './network.ts'
+import { savedTv } from './lgtv.ts'
 import { addReminder, briefing, briefingTime, listReminders, parseWhen, removeReminders, setBriefingTime, snooze, startReminders, type Repeat } from './reminders.ts'
 import { teamToday } from './sports.ts'
 import { cableInfo, cables, launches, satellites, searchPlaces, storms } from './space.ts'
@@ -97,6 +101,73 @@ async function geoRoute(url: URL): Promise<unknown> {
     return city ? geocode(city) : null
   }
   throw new Error('camada desconhecida')
+}
+
+// ---------------------------------------------------------------------------
+// Aba Casa: TV LG, encomendas e rede
+// ---------------------------------------------------------------------------
+
+async function casaRoute(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  const path = url.pathname.slice('/api/casa/'.length)
+  if (path === 'tv' && req.method === 'GET') {
+    const t = savedTv()
+    return json(res, 200, { ip: t.ip ?? '', paired: Boolean(t.clientKey), mac: t.mac ?? '', name: t.name ?? '' })
+  }
+  if (path === 'tv' && req.method === 'POST') {
+    const { acao, valor } = await readBody(req)
+    // Ações do controle remoto: as mesmas da ferramenta (desligar não pede confirmação: é a TV).
+    return json(res, 200, { text: await tvLg.run({ acao: String(acao ?? ''), valor: String(valor ?? '') }) })
+  }
+  if (path === 'encomendas') {
+    if (req.method === 'GET') return json(res, 200, { key: Boolean(trackKey()), status: STATUS_PT, items: listPackages().map((p) => ({ ...p, url: trackUrl(p.code) })) })
+    if (req.method === 'POST') {
+      const { codigo, nome } = await readBody(req)
+      try {
+        return json(res, 200, await addPackage(String(codigo ?? ''), String(nome ?? '')))
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message })
+      }
+    }
+    if (req.method === 'DELETE') return json(res, 200, { removed: removePackages(url.searchParams.get('codigo') ?? '').length })
+  }
+  if (path === 'encomendas/atualizar' && req.method === 'POST') {
+    try {
+      await refreshPackages()
+      return json(res, 200, { ok: true })
+    } catch (e) {
+      return json(res, 502, { error: (e as Error).message })
+    }
+  }
+  if (path === 'rede' && req.method === 'GET') {
+    const scan = cachedScan()
+    return json(res, 200, scan ? { ...scan, devices: scan.devices.map((d) => ({ ...d, label: deviceLabel(d) })) } : null)
+  }
+  if (path === 'rede' && req.method === 'POST') {
+    try {
+      const scan = await scanNetwork()
+      return json(res, 200, { ...scan, devices: scan.devices.map((d) => ({ ...d, label: deviceLabel(d) })) })
+    } catch (e) {
+      return json(res, 502, { error: (e as Error).message })
+    }
+  }
+  if (path === 'rede/apelido' && req.method === 'POST') {
+    const { mac, nome } = await readBody(req)
+    try {
+      setNickname(String(mac ?? ''), String(nome ?? ''))
+      return json(res, 200, { ok: true })
+    } catch (e) {
+      return json(res, 400, { error: (e as Error).message })
+    }
+  }
+  if (path === 'rede/ligar' && req.method === 'POST') {
+    const { mac } = await readBody(req)
+    try {
+      return json(res, 200, { text: `Sinal enviado para ${await wakeDevice(String(mac ?? ''))}.` })
+    } catch (e) {
+      return json(res, 400, { error: (e as Error).message })
+    }
+  }
+  json(res, 404, { error: 'rota desconhecida' })
 }
 
 // ---------------------------------------------------------------------------
@@ -382,6 +453,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
       const { horario } = await readBody(req)
       return json(res, 200, { briefingTime: setBriefingTime(String(horario ?? '')) })
     }
+    if (url.pathname.startsWith('/api/casa/')) return await casaRoute(req, res, url)
     if (req.method === 'GET' && url.pathname === '/api/briefing') return json(res, 200, { text: await briefing(teamToday) })
     if (req.method === 'GET' && url.pathname.startsWith('/api/geo/')) {
       try {
@@ -420,6 +492,8 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
 const server = createServer((req, res) => handle(req, res, false))
 // Relógio dos lembretes, alarmes e briefing automático.
 startReminders()
+// Encomendas: confere de 2 em 2 horas (só com a chave do 17TRACK).
+startPackages()
 
 // ---------------------------------------------------------------------------
 // Modo celular
