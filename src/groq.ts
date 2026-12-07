@@ -1,13 +1,13 @@
 // Cliente do Groq. A API é compatível com a da OpenAI (chat/completions com "tools").
 
 const BASE = process.env.GROQ_BASE_URL ?? 'https://api.groq.com/openai/v1'
-const MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-20b'
+const MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b'
 
 /**
  * No plano grátis, cada modelo tem a própria cota de tokens por minuto. Quando um estoura
  * (erro 429) ou não existe mais (404), tenta o próximo da lista antes de desistir.
  */
-const FALLBACK_MODELS = ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3-32b', 'llama-3.3-70b-versatile']
+const FALLBACK_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3-32b', 'llama-3.3-70b-versatile']
 /** Modelos que o Groq disse que não existem: não tenta de novo nesta sessão. */
 const missing = new Set<string>()
 
