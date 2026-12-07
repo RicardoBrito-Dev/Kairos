@@ -32,6 +32,16 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 - Tudo fica em `%APPDATA%\kairos` (`historico.json` e `memoria.json`), **fora do projeto**: nada disso vai para o GitHub.
 - Comandos no terminal: `/memoria` mostra o que ele sabe; `/limpar` apaga só a conversa.
 
+**Parte 4: interface.** `npm run app` abre o Kairos numa janela própria (Edge em modo app), com:
+
+- esfera animada que muda com o estado (pronto, pensando, esperando confirmação, respondendo);
+- conversa com os passos de cada ferramenta (clique num passo para ver o resultado bruto);
+- botões **Sim, pode** / **Não** nas ações arriscadas;
+- painel "O que sei sobre você" e aviso quando ele aprende algo sozinho;
+- botão "Nova conversa".
+
+A página só aceita conexões do próprio PC e usa um token aleatório a cada vez que abre, então outros sites não conseguem mandar comandos para o Kairos.
+
 As marcadas com ⚠ perguntam **"Posso? (s/n)"** antes de executar. As notas ficam em `Documentos\Kairos\Notas`, em arquivos `.md`.
 
 ## Rodar
@@ -43,7 +53,8 @@ Requer **Node.js 22.6 ou mais novo** (`node --version`). Não tem dependência p
 3. Na pasta do projeto:
 
 ```bash
-npm start
+npm run app     # com interface (janela própria)
+npm start       # no terminal
 ```
 
 Teste com: "que horas são?", "como está o tempo em Campos?", "abre o YouTube".
@@ -78,6 +89,8 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 | Arquivo | O que faz |
 |---|---|
 | `src/index.ts` | Terminal: lê o que você digita e mostra a resposta |
+| `src/server.ts` | Interface: servidor local que liga a página ao agente |
+| `src/web/` | A página (HTML, CSS e a esfera em JavaScript) |
 | `src/agent.ts` | O loop: pergunta à IA, executa ferramentas, repete (até 6 voltas) |
 | `src/groq.ts` | Cliente da API do Groq e os tipos das mensagens |
 | `src/memory.ts` | Histórico e fatos salvos em disco, e o aprendizado automático |
@@ -96,5 +109,5 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 2. ~~Ferramentas e confirmação~~ (feito)
 3. ~~Memória~~ (feito)
 4. Voz: ouvir (Whisper no Groq) e falar
-5. Interface desktop (Electron + React) com animação
+5. ~~Interface~~ (feito; Electron com bandeja e atalho global fica para depois)
 6. Ferramentas do dia a dia: produção musical, negócios e canal de games

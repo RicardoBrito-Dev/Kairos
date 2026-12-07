@@ -1,0 +1,365 @@
+// Página do Kairos: conversa, passos das ferramentas, confirmações e a esfera animada.
+
+const TOKEN = document.querySelector('meta[name="kairos-token"]').content
+const $ = (id) => document.getElementById(id)
+const messages = $('messages')
+const input = $('input')
+const sendButton = $('send')
+
+const api = (path, options = {}) =>
+  fetch(path, { ...options, headers: { 'Content-Type': 'application/json', 'X-Kairos-Token': TOKEN, ...options.headers } })
+
+/** Nome amigável de cada ferramenta, para os passos na tela. */
+const STEP_LABELS = {
+  data_e_hora: 'Vendo a hora',
+  previsao_do_tempo: 'Consultando o clima',
+  pesquisar_web: 'Pesquisando na web',
+  ler_pagina: 'Lendo a página',
+  abrir_site: 'Abrindo o site',
+  abrir_aplicativo: 'Abrindo o aplicativo',
+  anotar: 'Anotando',
+  buscar_notas: 'Lendo as notas',
+  lembrar: 'Guardando na memória',
+  esquecer: 'Apagando da memória',
+  o_que_sei: 'Lendo a memória',
+  status_do_pc: 'Checando o PC',
+  energia: 'Energia do PC',
+  executar_powershell: 'Rodando comando'
+}
+
+function stepLabel(tool, args) {
+  const label = STEP_LABELS[tool] ?? tool
+  const detail = args.consulta ?? args.cidade ?? args.nome ?? args.titulo ?? args.url ?? args.fato ?? args.assunto ?? args.acao ?? ''
+  return detail ? `${label}: ${detail}` : label
+}
+
+// ---------------------------------------------------------------------------
+// Mensagens
+// ---------------------------------------------------------------------------
+
+function scrollDown() {
+  messages.scrollTop = messages.scrollHeight
+}
+
+function hideWelcome() {
+  $('welcome')?.remove()
+}
+
+function addUser(text) {
+  hideWelcome()
+  const el = document.createElement('div')
+  el.className = 'msg user'
+  el.textContent = text
+  messages.append(el)
+  scrollDown()
+}
+
+/** Bolha do Kairos. Devolve funções para ir preenchendo (passos, confirmação, texto). */
+function addBot(initialText) {
+  hideWelcome()
+  const el = document.createElement('div')
+  el.className = 'msg bot'
+  el.innerHTML = '<div class="avatar"></div><div class="body"><div class="steps"></div><div class="text"></div></div>'
+  const steps = el.querySelector('.steps')
+  const text = el.querySelector('.text')
+  if (initialText) text.textContent = initialText
+  else text.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>'
+  messages.append(el)
+  scrollDown()
+
+  return {
+    step(tool, args, result) {
+      const row = document.createElement('div')
+      row.className = 'step' + (result === 'cancelado pelo usuário' ? ' cancel' : '')
+      const details = document.createElement('details')
+      const summary = document.createElement('summary')
+      summary.textContent = stepLabel(tool, args)
+      const raw = document.createElement('span')
+      raw.className = 'raw'
+      raw.textContent = result
+      details.append(summary, raw)
+      row.append(details)
+      steps.append(row)
+      scrollDown()
+    },
+    confirm(id, title, detail) {
+      const box = document.createElement('div')
+      box.className = 'confirm'
+      const strong = document.createElement('strong')
+      strong.textContent = title
+      box.append(strong)
+      if (detail) {
+        const code = document.createElement('code')
+        code.textContent = detail
+        box.append(code)
+      }
+      const actions = document.createElement('div')
+      actions.className = 'actions'
+      const yes = document.createElement('button')
+      yes.className = 'yes'
+      yes.textContent = 'Sim, pode'
+      const no = document.createElement('button')
+      no.textContent = 'Não'
+      actions.append(yes, no)
+      box.append(actions)
+      steps.after(box)
+      setState('confirm', 'Esperando você')
+      scrollDown()
+      const answer = async (approved) => {
+        box.classList.add('done')
+        strong.textContent = `${title} · ${approved ? 'autorizado' : 'cancelado'}`
+        setState('thinking', 'Pensando')
+        await api('/api/confirm', { method: 'POST', body: JSON.stringify({ id, approved }) })
+      }
+      yes.onclick = () => answer(true)
+      no.onclick = () => answer(false)
+      yes.focus()
+    },
+    finish(answer, isError = false) {
+      text.textContent = answer
+      text.classList.toggle('error', isError)
+      scrollDown()
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Enviar
+// ---------------------------------------------------------------------------
+
+let busy = false
+
+async function send(text) {
+  if (busy || !text.trim()) return
+  busy = true
+  sendButton.disabled = true
+  addUser(text)
+  const bubble = addBot()
+  setState('thinking', 'Pensando')
+  try {
+    const res = await api('/api/ask', { method: 'POST', body: JSON.stringify({ text }) })
+    if (!res.ok) {
+      const { error } = await res.json().catch(() => ({ error: `Erro ${res.status}` }))
+      bubble.finish(error, true)
+      return
+    }
+    // A resposta chega em pedaços: uma linha JSON por evento.
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop()
+      for (const line of lines) if (line.trim()) handle(JSON.parse(line), bubble)
+    }
+  } catch (e) {
+    bubble.finish(`Perdi a conexão com o Kairos. Ele ainda está rodando no terminal? (${e.message})`, true)
+  } finally {
+    busy = false
+    sendButton.disabled = false
+    setState('idle', 'Pronto')
+    refreshFacts()
+    input.focus()
+  }
+}
+
+function handle(event, bubble) {
+  if (event.type === 'step') bubble.step(event.tool, event.args, event.result)
+  else if (event.type === 'confirm') bubble.confirm(event.id, event.title, event.detail)
+  else if (event.type === 'answer') {
+    setState('speaking', 'Respondendo')
+    bubble.finish(event.text)
+  } else if (event.type === 'error') bubble.finish(event.message, true)
+}
+
+$('composer').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const text = input.value
+  input.value = ''
+  autosize()
+  send(text)
+})
+
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault()
+    $('composer').requestSubmit()
+  }
+})
+
+function autosize() {
+  input.style.height = 'auto'
+  input.style.height = Math.min(input.scrollHeight, 160) + 'px'
+}
+input.addEventListener('input', autosize)
+
+document.querySelectorAll('[data-say]').forEach((b) => (b.onclick = () => send(b.dataset.say)))
+
+$('clear').onclick = async () => {
+  if (busy) return
+  const res = await api('/api/clear', { method: 'POST' })
+  if (res.ok) location.reload()
+}
+
+// ---------------------------------------------------------------------------
+// Memória e estado
+// ---------------------------------------------------------------------------
+
+let knownFacts = new Set()
+
+function renderFacts(facts, highlight = []) {
+  const list = $('facts')
+  list.innerHTML = ''
+  for (const fact of facts.slice().reverse()) {
+    const li = document.createElement('li')
+    li.textContent = fact
+    if (highlight.includes(fact) || (knownFacts.size && !knownFacts.has(fact))) li.classList.add('new')
+    list.append(li)
+  }
+  knownFacts = new Set(facts)
+  $('fact-count').textContent = facts.length
+  $('facts-empty').style.display = facts.length ? 'none' : ''
+}
+
+async function refreshFacts(highlight) {
+  const res = await api('/api/state')
+  if (res.ok) renderFacts((await res.json()).facts, highlight)
+}
+
+async function load() {
+  const res = await api('/api/state')
+  if (!res.ok) return
+  const { history, facts } = await res.json()
+  knownFacts = new Set(facts)
+  renderFacts(facts)
+  for (const m of history) {
+    if (m.role === 'user') addUser(m.content)
+    else addBot(m.content)
+  }
+  input.focus()
+}
+
+let toastTimer
+function toast(text) {
+  const el = $('toast')
+  el.textContent = text
+  el.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => el.classList.remove('show'), 5000)
+}
+
+// Eventos gerais do Kairos (ex.: o que ele aprendeu sozinho em segundo plano).
+const events = new EventSource(`/api/events?token=${TOKEN}`)
+events.onmessage = (e) => {
+  const event = JSON.parse(e.data)
+  if (event.type === 'learn') {
+    toast(`🧠 Aprendi: ${event.facts.join('; ')}`)
+    refreshFacts(event.facts)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Esfera
+// ---------------------------------------------------------------------------
+
+const canvas = $('orb')
+const ctx = canvas.getContext('2d')
+let orbState = 'idle'
+
+function setState(state, label) {
+  orbState = state
+  const status = $('status')
+  status.textContent = label
+  status.className = 'status is-' + state
+}
+
+// Pontos espalhados por igual numa esfera (espiral de Fibonacci).
+const POINT_COUNT = 380
+const POINTS = Array.from({ length: POINT_COUNT }, (_, i) => {
+  const y = 1 - (i / (POINT_COUNT - 1)) * 2
+  const r = Math.sqrt(1 - y * y)
+  const theta = i * Math.PI * (3 - Math.sqrt(5))
+  return [Math.cos(theta) * r, y, Math.sin(theta) * r]
+})
+
+const SPEED = { idle: 0.0025, thinking: 0.014, confirm: 0.004, speaking: 0.007 }
+const COLOR = { idle: [56, 225, 255], thinking: [56, 225, 255], confirm: [255, 181, 71], speaking: [124, 200, 255] }
+let angle = 0
+let speed = SPEED.idle
+let color = [...COLOR.idle]
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1
+  const { width, height } = canvas.getBoundingClientRect()
+  canvas.width = width * dpr
+  canvas.height = height * dpr
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+}
+window.addEventListener('resize', resize)
+resize()
+
+function draw(time) {
+  const { width, height } = canvas.getBoundingClientRect()
+  const cx = width / 2
+  const cy = height / 2
+  // Muda devagar de velocidade e de cor (sem trancos).
+  speed += ((SPEED[orbState] ?? SPEED.idle) - speed) * 0.05
+  color = color.map((c, i) => c + ((COLOR[orbState] ?? COLOR.idle)[i] - c) * 0.06)
+  if (!reduceMotion) angle += speed
+  const pulse = orbState === 'thinking' ? 1 + Math.sin(time / 180) * 0.04 : orbState === 'speaking' ? 1 + Math.sin(time / 110) * 0.025 : 1 + Math.sin(time / 1400) * 0.01
+  const radius = Math.min(width, height) * 0.33 * pulse
+  const [r, g, b] = color.map(Math.round)
+
+  ctx.clearRect(0, 0, width, height)
+
+  // Brilho de fundo.
+  const halo = ctx.createRadialGradient(cx, cy, radius * 0.2, cx, cy, radius * 1.5)
+  halo.addColorStop(0, `rgba(${r},${g},${b},0.18)`)
+  halo.addColorStop(1, `rgba(${r},${g},${b},0)`)
+  ctx.fillStyle = halo
+  ctx.fillRect(0, 0, width, height)
+
+  // Anel em volta.
+  ctx.strokeStyle = `rgba(${r},${g},${b},0.25)`
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.ellipse(cx, cy, radius * 1.32, radius * 0.34, -0.35, 0, Math.PI * 2)
+  ctx.stroke()
+
+  // Pontos da esfera, girando em dois eixos.
+  const cosA = Math.cos(angle)
+  const sinA = Math.sin(angle)
+  const tilt = 0.4
+  const cosT = Math.cos(tilt)
+  const sinT = Math.sin(tilt)
+  for (const [x, y, z] of POINTS) {
+    const x1 = x * cosA - z * sinA
+    const z1 = x * sinA + z * cosA
+    const y2 = y * cosT - z1 * sinT
+    const z2 = y * sinT + z1 * cosT
+    const depth = (z2 + 1) / 2 // 0 = atrás, 1 = na frente
+    ctx.fillStyle = `rgba(${r},${g},${b},${0.12 + depth * 0.85})`
+    ctx.beginPath()
+    ctx.arc(cx + x1 * radius, cy + y2 * radius, 0.6 + depth * 1.6, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  // Núcleo.
+  const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 0.35)
+  core.addColorStop(0, `rgba(230,250,255,0.9)`)
+  core.addColorStop(0.4, `rgba(${r},${g},${b},0.35)`)
+  core.addColorStop(1, `rgba(${r},${g},${b},0)`)
+  ctx.fillStyle = core
+  ctx.beginPath()
+  ctx.arc(cx, cy, radius * 0.35, 0, Math.PI * 2)
+  ctx.fill()
+
+  requestAnimationFrame(draw)
+}
+requestAnimationFrame(draw)
+
+load()

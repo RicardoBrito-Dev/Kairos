@@ -1,0 +1,178 @@
+// Kairos com interface: um servidor local que serve a página (src/web) e conversa com ela.
+//
+// Segurança: só aceita conexões do próprio PC (127.0.0.1) e toda chamada precisa de um
+// token aleatório que só a página do Kairos conhece. Sem isso, qualquer site aberto no
+// navegador poderia mandar comandos para o Kairos.
+
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Agent } from './agent.ts'
+import { loadFacts, loadHistory } from './memory.ts'
+import { isWindows, openUrl } from './os.ts'
+import { spawn } from 'node:child_process'
+
+const PORT = Number(process.env.KAIROS_PORT) || 3737
+const TOKEN = randomBytes(24).toString('hex')
+const WEB = fileURLToPath(new URL('./web/', import.meta.url))
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' }
+
+// ---------------------------------------------------------------------------
+// O agente e a ligação com a página
+// ---------------------------------------------------------------------------
+
+type Event = Record<string, unknown> & { type: string }
+
+/** Para onde vão os eventos do pedido em andamento (passos, confirmações). */
+let send: ((event: Event) => void) | null = null
+/** Confirmações esperando o clique em Sim/Não. */
+const pendingConfirms = new Map<string, (approved: boolean) => void>()
+/** Páginas abertas ouvindo eventos gerais (ex.: o que ele aprendeu sozinho). */
+const listeners = new Set<ServerResponse>()
+let busy = false
+
+function broadcast(event: Event): void {
+  for (const res of listeners) res.write(`data: ${JSON.stringify(event)}\n\n`)
+}
+
+const agent = new Agent({
+  onStep: ({ tool, args, result }) => send?.({ type: 'step', tool, args, result: result.slice(0, 300) }),
+  onConfirm: ({ title, detail }) =>
+    new Promise<boolean>((resolve) => {
+      const id = randomUUID()
+      pendingConfirms.set(id, resolve)
+      send?.({ type: 'confirm', id, title, detail })
+    }),
+  onLearn: (facts) => broadcast({ type: 'learn', facts })
+})
+
+// ---------------------------------------------------------------------------
+// Rotas
+// ---------------------------------------------------------------------------
+
+function json(res: ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+  res.end(JSON.stringify(body))
+}
+
+async function readBody(req: IncomingMessage): Promise<any> {
+  let raw = ''
+  for await (const chunk of req) {
+    raw += chunk
+    if (raw.length > 100_000) throw new Error('pedido grande demais')
+  }
+  return raw ? JSON.parse(raw) : {}
+}
+
+function serveFile(res: ServerResponse, name: string): void {
+  const path = join(WEB, name)
+  if (!path.startsWith(WEB) || !existsSync(path)) return json(res, 404, { error: 'não encontrado' })
+  let body: string | Buffer = readFileSync(path)
+  // O token vai embutido na página: só ela consegue falar com a API.
+  if (name === 'index.html') body = body.toString('utf-8').replace('__KAIROS_TOKEN__', TOKEN)
+  res.writeHead(200, { 'Content-Type': TYPES[extname(name)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' })
+  res.end(body)
+}
+
+async function ask(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const { text } = await readBody(req)
+  if (typeof text !== 'string' || !text.trim()) return json(res, 400, { error: 'mensagem vazia' })
+  if (busy) return json(res, 409, { error: 'Ainda estou respondendo o pedido anterior.' })
+  busy = true
+  // Resposta em pedaços (uma linha JSON por evento): a página mostra cada passo na hora.
+  res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' })
+  send = (event) => res.write(JSON.stringify(event) + '\n')
+  try {
+    const answer = await agent.ask(text.trim())
+    send({ type: 'answer', text: answer })
+  } catch (e) {
+    send({ type: 'error', message: (e as Error).message })
+  } finally {
+    send = null
+    busy = false
+    // Se a página fechou no meio de uma confirmação, considera "não".
+    for (const resolve of pendingConfirms.values()) resolve(false)
+    pendingConfirms.clear()
+    res.end()
+  }
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
+    // Só aceita o próprio endereço (evita sites que se passam por "localhost").
+    if (req.headers.host !== `127.0.0.1:${PORT}` && req.headers.host !== `localhost:${PORT}`) return json(res, 403, { error: 'host recusado' })
+
+    if (req.method === 'GET' && !url.pathname.startsWith('/api/')) return serveFile(res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1))
+
+    const token = req.headers['x-kairos-token'] ?? url.searchParams.get('token')
+    if (token !== TOKEN) return json(res, 401, { error: 'token inválido' })
+
+    if (req.method === 'GET' && url.pathname === '/api/state') {
+      return json(res, 200, { history: loadHistory().slice(-60), facts: loadFacts(), busy })
+    }
+    if (req.method === 'POST' && url.pathname === '/api/ask') return await ask(req, res)
+    if (req.method === 'POST' && url.pathname === '/api/confirm') {
+      const { id, approved } = await readBody(req)
+      const resolve = pendingConfirms.get(String(id))
+      if (!resolve) return json(res, 404, { error: 'confirmação não encontrada' })
+      pendingConfirms.delete(String(id))
+      resolve(approved === true)
+      return json(res, 200, { ok: true })
+    }
+    if (req.method === 'POST' && url.pathname === '/api/clear') {
+      if (busy) return json(res, 409, { error: 'Espere a resposta terminar.' })
+      agent.clear()
+      return json(res, 200, { ok: true })
+    }
+    if (req.method === 'GET' && url.pathname === '/api/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' })
+      res.write(': conectado\n\n')
+      listeners.add(res)
+      req.on('close', () => listeners.delete(res))
+      return
+    }
+    json(res, 404, { error: 'rota desconhecida' })
+  } catch (e) {
+    if (!res.headersSent) json(res, 500, { error: (e as Error).message })
+    else res.end()
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Abrir a janela
+// ---------------------------------------------------------------------------
+
+/** No Windows, abre no Edge (ou Chrome) em modo app: janela própria, sem barra de endereço. */
+function openWindow(url: string): void {
+  if (process.env.KAIROS_NO_WINDOW) return
+  const local = process.env.LOCALAPPDATA ?? ''
+  const candidates = isWindows
+    ? [
+        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        join(local, 'Google\\Chrome\\Application\\chrome.exe')
+      ]
+    : []
+  const browser = candidates.find((p) => existsSync(p))
+  if (browser) {
+    spawn(browser, [`--app=${url}`, '--window-size=1200,800'], { detached: true, stdio: 'ignore' }).unref()
+  } else {
+    openUrl(url).catch(() => console.log(`Abra no navegador: ${url}`))
+  }
+}
+
+server.listen(PORT, '127.0.0.1', () => {
+  const url = `http://127.0.0.1:${PORT}/`
+  console.log(`Kairos rodando em ${url}  (Ctrl+C para fechar)`)
+  openWindow(url)
+})
+
+server.on('error', (e: NodeJS.ErrnoException) => {
+  if (e.code === 'EADDRINUSE') console.log(`A porta ${PORT} já está em uso: o Kairos já está aberto? Feche o outro ou mude KAIROS_PORT no .env.`)
+  else console.log(e.message)
+  process.exit(1)
+})
