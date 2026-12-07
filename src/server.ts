@@ -20,7 +20,7 @@ import { addUserCamera, allCameras, removeUserCamera } from './cameras.ts'
 import { camsForPlace, camsNear, popularCams } from './windy.ts'
 import { liveCams, youtubeKey } from './youtube.ts'
 import { clickRadio, radioById, radiosCompact, searchRadios } from './radios.ts'
-import { CATEGORIES, GENRES, channelById, channelCountries, fetchForProxy, proxyAllowed, rewritePlaylist, searchChannels, searchMovies } from './tv.ts'
+import { CATEGORIES, GENRES, channelById, channelCountries, channelsStatus, fetchForProxy, proxyAllowed, rewritePlaylist, searchChannels, searchMovies } from './tv.ts'
 import { Readable } from 'node:stream'
 import { addFavorite, listFavorites, removeFavorite, type FavKind } from './favorites.ts'
 import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
@@ -238,6 +238,10 @@ const server = createServer(async (req, res) => {
       } catch (e) {
         return json(res, 502, { error: (e as Error).message })
       }
+    }
+    if (req.method === 'GET' && url.pathname === '/api/tv/status') {
+      const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean).slice(0, 400)
+      return json(res, 200, await channelsStatus(ids))
     }
     if (req.method === 'GET' && url.pathname === '/api/tv/canal') {
       const c = await channelById(url.searchParams.get('id') ?? '').catch(() => null)

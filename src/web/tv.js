@@ -40,8 +40,15 @@
     playing: null, // { kind: 'channel'|'movie', item }
     mini: false,
     active: false,
-    offline: new Set()
+    offline: new Set(),
+    onlyOk: true
   }
+  try {
+    state.onlyOk = localStorage.getItem('kairos.tvOnlyOk') !== '0'
+  } catch {
+    /* padrão: só os que funcionam */
+  }
+  let statusTimer = null
 
   let hls = null
   let video = null
@@ -269,25 +276,68 @@
     state.channels = data.list
     state.total = data.total
     renderChannels()
+    pollStatus()
+  }
+
+  /** Enquanto o servidor testa os links, pergunta a situação e atualiza os pontinhos. */
+  function pollStatus() {
+    clearTimeout(statusTimer)
+    if (!state.active || state.section !== 'aovivo') return
+    const checking = state.channels.filter((c) => c.status === 'checking')
+    if (!checking.length) return renderChannels()
+    statusTimer = setTimeout(async () => {
+      const ids = checking.map((c) => c.id).join(',')
+      const data = await api(`/api/tv/status?ids=${encodeURIComponent(ids)}`).catch(() => null)
+      if (data?.status) for (const c of state.channels) if (data.status[c.id]) c.status = data.status[c.id]
+      renderChannels()
+      pollStatus()
+    }, 2500)
   }
 
   function renderChannels() {
     const grid = $('tv-grid')
-    $('tv-count').textContent = state.total > state.channels.length ? `${state.channels.length} de ${state.total}` : `${state.total} canais`
-    if (!state.channels.length) {
-      grid.innerHTML = '<div class="tv-empty">Nenhum canal com esses filtros.</div>'
+    const order = { ok: 0, checking: 1, off: 2 }
+    const sorted = [...state.channels].sort((a, b) => (order[a.status] ?? 1) - (order[b.status] ?? 1))
+    const ok = sorted.filter((c) => c.status === 'ok').length
+    const checking = sorted.filter((c) => c.status === 'checking').length
+    const shown = state.onlyOk ? sorted.filter((c) => c.status !== 'off') : sorted
+    $('tv-count').textContent = checking
+      ? `Testando os canais… ${ok} funcionando, ${checking} na fila`
+      : `${ok} funcionando de ${state.channels.length}${state.total > state.channels.length ? ` (de ${state.total})` : ''}`
+    if (!shown.length) {
+      grid.innerHTML = `<div class="tv-empty">${state.channels.length ? 'Nenhum desses canais respondeu agora. Desmarque "Só os que funcionam" para ver todos, ou tente outro país.' : 'Nenhum canal com esses filtros.'}</div>`
       return
     }
     grid.innerHTML = ''
-    for (const c of state.channels) grid.append(channelCard(c))
+    for (const c of shown) grid.append(channelCard(c))
+  }
+
+  $('tv-only-ok').checked = state.onlyOk
+  $('tv-only-ok').onchange = (e) => {
+    state.onlyOk = e.target.checked
+    try {
+      localStorage.setItem('kairos.tvOnlyOk', state.onlyOk ? '1' : '0')
+    } catch {
+      /* ignora */
+    }
+    renderChannels()
   }
 
   function channelCard(c) {
     const card = document.createElement('button')
-    card.className = `tv-card${state.offline.has(c.id) ? ' offline' : ''}${state.playing?.item?.id === c.id ? ' on' : ''}`
+    const off = state.offline.has(c.id) || c.status === 'off'
+    card.className = `tv-card${off ? ' offline' : ''}${state.playing?.item?.id === c.id ? ' on' : ''}`
     card.dataset.id = c.id
     card.innerHTML = `<span class="tv-logo">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(c.name.slice(0, 2).toUpperCase())}</span><b>${esc(c.name)}</b><small>${esc(c.categories.map((k) => window.KairosTvCategories?.[k] ?? k).slice(0, 2).join(', ') || countryName(c.country))}</small>`
     card.querySelector('img')?.addEventListener('error', (e) => (e.target.parentElement.textContent = c.name.slice(0, 2).toUpperCase()))
+    // Pontinho do teste (verde, amarelo testando, vermelho) e etiquetas que a própria lista dá.
+    const dot = document.createElement('i')
+    dot.className = `tv-dot ${c.status ?? 'checking'}`
+    dot.title = c.status === 'ok' ? 'Respondendo agora' : c.status === 'off' ? 'Não respondeu no teste' : 'Testando…'
+    card.append(dot)
+    const first = c.streams?.[0] ?? {}
+    const tags = [first.geoBlocked && 'só no país', first.not247 && 'não é 24 h'].filter(Boolean)
+    if (tags.length) card.insertAdjacentHTML('beforeend', `<em class="tv-tags">${tags.join(' · ')}</em>`)
     if (window.KairosFavs) card.append(window.KairosFavs.star('canal', c, c.name, 'corner'))
     card.onclick = () => {
       document.querySelectorAll('.tv-card.on').forEach((x) => x.classList.remove('on'))
@@ -420,6 +470,7 @@
     },
     deactivate() {
       state.active = false
+      clearTimeout(statusTimer)
       $('tv-mini-btn').textContent = '⤢ Voltar'
       placeStage()
     },

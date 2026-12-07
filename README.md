@@ -57,7 +57,7 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 
 **TV.** Aba com duas seções:
 
-- **Ao vivo**: canais públicos e gratuitos do mundo todo (lista aberta iptv-org, sem canais adultos), começando pelo Brasil, com filtro por país e categoria e busca. Se um link não abre, tenta o próximo; se nenhum abre, marca o canal como fora do ar. Canais pagos não existem aqui.
+- **Ao vivo**: canais públicos e gratuitos do mundo todo (lista aberta iptv-org, sem canais adultos), começando pelo Brasil, com filtro por país e categoria e busca. O Kairos testa os links em segundo plano (resultado guardado por 6 h): ponto verde funcionando, vermelho fora; os que funcionam aparecem primeiro e "Só os que funcionam" esconde os outros. Etiquetas "só no país" e "não é 24 h" vêm da própria lista. Canais pagos não existem aqui.
 - **Filmes**: longas em domínio público do Internet Archive (clássicos, terror, faroeste, ficção…), com gêneros, busca e "carregar mais".
 - O player encaixa na aba e, ao trocar de aba, vai para o canto e continua tocando. Rádio e TV não tocam juntas.
 - O vídeo dos canais passa pelo próprio Kairos (muitos canais não liberam o navegador tocar direto), mas só para endereços da lista de canais.

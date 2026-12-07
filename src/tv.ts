@@ -23,8 +23,13 @@ export interface Channel {
   logo: string
   country: string
   categories: string[]
-  streams: { url: string; quality: string; referrer?: string; userAgent?: string }[]
+  streams: { url: string; quality: string; referrer?: string; userAgent?: string; geoBlocked?: boolean; not247?: boolean }[]
+  /** Preenchido na hora de responder: resultado do teste dos links. */
+  status?: ChannelStatus
 }
+
+/** ok = algum link respondeu; off = todos falharam; checking = ainda testando. */
+export type ChannelStatus = 'ok' | 'off' | 'checking'
 
 let channels: Channel[] | null = null
 let channelsAt = 0
@@ -63,7 +68,16 @@ export async function allChannels(): Promise<Channel[]> {
   for (const s of rawStreams as any[]) {
     if (!s.channel || !/^https?:\/\//.test(s.url ?? '')) continue
     const list = streamsBy.get(s.channel) ?? []
-    list.push({ url: s.url, quality: String(s.quality ?? ''), referrer: s.referrer || undefined, userAgent: s.user_agent || undefined })
+    // A própria lista marca no título: "[Geo-blocked]" (só abre no país) e "[Not 24/7]" (não transmite o dia todo).
+    const title = String(s.title ?? '')
+    list.push({
+      url: s.url,
+      quality: String(s.quality ?? ''),
+      referrer: s.referrer || undefined,
+      userAgent: s.user_agent || undefined,
+      geoBlocked: /geo-?blocked/i.test(title) || undefined,
+      not247: /not 24\/7/i.test(title) || undefined
+    })
     streamsBy.set(s.channel, list)
   }
   const list: Channel[] = []
@@ -124,8 +138,105 @@ export async function searchChannels(opts: { country?: string; category?: string
   const q = plain(opts.q ?? '').trim()
   const cat = opts.category && opts.category !== 'all' ? opts.category : ''
   const cc = (opts.country ?? '').toUpperCase()
-  const list = all.filter((c) => (!cc || c.country === cc) && (!cat || c.categories.includes(cat)) && (!q || plain(c.name).includes(q)))
-  return { list: list.slice(0, opts.limit ?? 300), total: list.length }
+  const found = all.filter((c) => (!cc || c.country === cc) && (!cat || c.categories.includes(cat)) && (!q || plain(c.name).includes(q)))
+  const list = found.slice(0, opts.limit ?? 300)
+  // Testa em segundo plano os que ainda não foram testados (ou o teste venceu).
+  checkChannels(list)
+  // Os que funcionam primeiro; dentro de cada grupo, a ordem alfabética.
+  const order: Record<ChannelStatus, number> = { ok: 0, checking: 1, off: 2 }
+  const withStatus = list.map((c) => ({ ...c, status: channelStatus(c), streams: sortStreams(c.streams) }))
+  withStatus.sort((a, b) => order[a.status!] - order[b.status!])
+  return { list: withStatus, total: found.length }
+}
+
+// ---------------------------------------------------------------------------
+// Teste dos links (em segundo plano, guardado por 6 h)
+// ---------------------------------------------------------------------------
+
+const CHECK_TTL = 6 * 3600_000
+const CHECK_TIMEOUT = 7000
+const CHECK_PARALLEL = 16
+const streamOk = new Map<string, { ok: boolean; at: number }>()
+const queue: string[] = []
+const queued = new Set<string>()
+let running = 0
+
+const fresh = (url: string) => {
+  const r = streamOk.get(url)
+  return r && Date.now() - r.at < CHECK_TTL ? r : null
+}
+
+export function channelStatus(c: Channel): ChannelStatus {
+  const results = c.streams.slice(0, 3).map((s) => fresh(s.url))
+  if (results.some((r) => r?.ok)) return 'ok'
+  if (results.every((r) => r && !r.ok)) return 'off'
+  return 'checking'
+}
+
+/** Links que responderam primeiro, depois os não testados, por último os que falharam. */
+function sortStreams(streams: Channel['streams']): Channel['streams'] {
+  const rank = (s: Channel['streams'][number]) => {
+    const r = fresh(s.url)
+    return r?.ok ? 0 : r ? 2 : 1
+  }
+  return [...streams].sort((a, b) => rank(a) - rank(b))
+}
+
+/** Um link responde? Playlist HLS tem que começar com #EXTM3U; vídeo direto, responder 200 com vídeo. */
+async function probe(url: string): Promise<boolean> {
+  try {
+    const res = await fetchForProxy(url, CHECK_TIMEOUT)
+    if (!res.ok || !res.body) return false
+    const type = res.headers.get('content-type') ?? ''
+    if (/video|octet-stream|mp2t/i.test(type) && !/mpegurl/i.test(type)) {
+      await res.body.cancel()
+      return true
+    }
+    // Lê só o começo (algumas "playlists" são páginas de erro em HTML).
+    const reader = res.body.getReader()
+    const { value } = await reader.read()
+    await reader.cancel()
+    return new TextDecoder().decode(value ?? new Uint8Array()).trimStart().startsWith('#EXTM3U')
+  } catch {
+    return false
+  }
+}
+
+function pump(): void {
+  while (running < CHECK_PARALLEL && queue.length) {
+    const url = queue.shift()!
+    running++
+    probe(url)
+      .then((ok) => streamOk.set(url, { ok, at: Date.now() }))
+      .finally(() => {
+        running--
+        queued.delete(url)
+        pump()
+      })
+  }
+}
+
+/** Põe na fila os links (até 3 por canal) que ainda não têm resultado válido. */
+export function checkChannels(list: Channel[]): void {
+  for (const c of list)
+    for (const s of c.streams.slice(0, 3))
+      if (!fresh(s.url) && !queued.has(s.url)) {
+        queued.add(s.url)
+        queue.push(s.url)
+      }
+  pump()
+}
+
+/** Situação atual de alguns canais (a página pergunta enquanto o teste anda). */
+export async function channelsStatus(ids: string[]): Promise<{ status: Record<string, ChannelStatus>; pending: number }> {
+  const all = await allChannels()
+  const byId = new Map(all.map((c) => [c.id, c]))
+  const status: Record<string, ChannelStatus> = {}
+  for (const id of ids) {
+    const c = byId.get(id)
+    if (c) status[id] = channelStatus(c)
+  }
+  return { status, pending: queue.length + running }
 }
 
 /** Países com quantos canais cada um tem (para o filtro). */
@@ -191,12 +302,12 @@ export function rewritePlaylist(text: string, base: string, token = ''): string 
 }
 
 /** Busca o endereço com os cabeçalhos que o canal exige. */
-export async function fetchForProxy(url: string): Promise<Response> {
+export async function fetchForProxy(url: string, timeoutMs = 20_000): Promise<Response> {
   const extra = hosts.get(new URL(url).host) ?? {}
   return fetch(url, {
     headers: { 'User-Agent': extra.userAgent ?? UA, ...(extra.referrer ? { Referer: extra.referrer } : {}) },
     redirect: 'follow',
-    signal: AbortSignal.timeout(20_000)
+    signal: AbortSignal.timeout(timeoutMs)
   })
 }
 
