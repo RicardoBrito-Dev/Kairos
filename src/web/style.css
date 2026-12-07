@@ -990,3 +990,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .agenda-ev small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agenda-steps { padding-left: 18px; line-height: 1.6; margin: 6px 0; }
 .agenda-steps a { color: var(--accent); }
+
+.side-foot .quit { flex: none; width: 42px; padding: 9px 0; }
+.side-foot .quit:hover { border-color: var(--danger); color: var(--danger); }

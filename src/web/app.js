@@ -530,3 +530,18 @@ function draw(time) {
 requestAnimationFrame(draw)
 
 load()
+
+// ---------------------------------------------------------------------------
+// Fechar o Kairos de vez (aberto pelo ícone, não tem terminal para dar Ctrl+C)
+// ---------------------------------------------------------------------------
+
+$('quit').onclick = async () => {
+  if (!confirm('Fechar o Kairos de vez? Lembretes, alarmes, o celular e a TV param até você abrir de novo pelo ícone.\n\n(Para só esconder, feche a janela: o Kairos continua rodando.)')) return
+  try {
+    await api('/api/sair', { method: 'POST' })
+  } catch {
+    /* já fechou */
+  }
+  document.body.innerHTML = '<p style="margin:auto;padding:40px;color:#9fb3c8;font:16px system-ui;text-align:center">O Kairos foi fechado. Para abrir de novo, clique no ícone do Kairos.</p>'
+  setTimeout(() => window.close(), 800)
+}

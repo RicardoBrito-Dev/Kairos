@@ -440,7 +440,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
         return void res.end(notPairedPage)
       }
       // Ligar, desligar e parear celulares é só pelo PC.
-      if (url.pathname.startsWith('/api/celular')) return json(res, 403, { error: 'só pelo PC' })
+      if (url.pathname.startsWith('/api/celular') || url.pathname === '/api/sair') return json(res, 403, { error: 'só pelo PC' })
     } else if (req.headers.host !== `127.0.0.1:${PORT}` && req.headers.host !== `localhost:${PORT}`) {
       // Só aceita o próprio endereço (evita sites que se passam por "localhost").
       return json(res, 403, { error: 'host recusado' })
@@ -452,6 +452,13 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
     if (token !== TOKEN) return json(res, 401, { error: 'token inválido' })
 
     if (url.pathname.startsWith('/api/celular')) return await mobileRoute(req, res, url)
+    if (req.method === 'POST' && url.pathname === '/api/sair') {
+      // Fecha o Kairos de vez (sem terminal, não tem Ctrl+C).
+      json(res, 200, { ok: true })
+      console.log('Fechando o Kairos (pedido pela janela).')
+      setTimeout(() => process.exit(0), 300)
+      return
+    }
     if (req.method === 'GET' && url.pathname === '/api/state') {
       return json(res, 200, { history: loadHistory().slice(-60), facts: loadFacts(), busy })
     }
@@ -797,8 +804,20 @@ server.listen(PORT, '127.0.0.1', () => {
   openWindow(url)
 })
 
-server.on('error', (e: NodeJS.ErrnoException) => {
-  if (e.code === 'EADDRINUSE') console.log(`A porta ${PORT} já está em uso: o Kairos já está aberto? Feche o outro ou mude KAIROS_PORT no .env.`)
-  else console.log(e.message)
+server.on('error', async (e: NodeJS.ErrnoException) => {
+  if (e.code === 'EADDRINUSE') {
+    // Clicou no ícone com o Kairos já aberto (ou rodando em segundo plano): só abre a janela.
+    const url = `http://127.0.0.1:${PORT}/`
+    const page = await fetch(url, { signal: AbortSignal.timeout(3000) })
+      .then((r) => r.text())
+      .catch(() => '')
+    if (page.includes('kairos-token')) {
+      console.log('O Kairos já está rodando: abrindo a janela.')
+      openWindow(url)
+      setTimeout(() => process.exit(0), 1500)
+      return
+    }
+    console.log(`A porta ${PORT} está em uso por outro programa. Mude KAIROS_PORT no .env.`)
+  } else console.log(e.message)
   process.exit(1)
 })

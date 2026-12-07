@@ -1,6 +1,6 @@
 {
   "name": "kairos",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "private": true,
   "description": "Kairos — agente de IA pessoal, em português.",
   "type": "module",
@@ -10,7 +10,10 @@
   "scripts": {
     "app": "node --env-file=.env --experimental-strip-types --no-warnings src/server.ts",
     "start": "node --env-file=.env --experimental-strip-types --no-warnings src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "atalho": "powershell -NoProfile -ExecutionPolicy Bypass -File instalar-atalho.ps1",
+    "atalho:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File instalar-atalho.ps1 -IniciarComWindows",
+    "atalho:remover": "powershell -NoProfile -ExecutionPolicy Bypass -File instalar-atalho.ps1 -Remover"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

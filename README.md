@@ -161,6 +161,22 @@ Comandos: `/limpar` apaga a conversa, `/sair` fecha.
 
 Opcional, para checar os tipos: `npm install` e depois `npm run typecheck`.
 
+### Abrir pelo ícone (sem terminal)
+
+Uma vez só, na pasta do Kairos:
+
+```powershell
+npm run atalho
+```
+
+Isso cria o ícone do **Kairos** na Área de Trabalho e no Menu Iniciar. Clicou, abriu, sem a janela preta do terminal. Se o Kairos já estiver rodando, o ícone só abre a janela de novo.
+
+- **Fechar a janela** só esconde: o Kairos continua rodando (lembretes, celular e TV seguem funcionando).
+- **Fechar de vez**: botão **⏻** no canto de baixo da janela.
+- **Ligar junto com o Windows**, em segundo plano: `npm run atalho:windows`. Depois é só clicar no ícone quando quiser ver a janela.
+- **Tirar os atalhos**: `npm run atalho:remover`.
+- Se algo der errado sem o terminal, o que ele escreveria fica em `%APPDATA%\kairos\kairos.log`.
+
 ## Rodar no celular Android (Termux)
 
 1. Instale o **Termux** pelo F-Droid (a versão da Play Store está desatualizada).
