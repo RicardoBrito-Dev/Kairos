@@ -67,8 +67,12 @@
 
   function renderPc(pc) {
     if (!pc) return body('card-pc', '<p class="muted">Não consegui ler o PC.</p>')
+    const hot = (c) => (c >= 85 ? 'down' : c >= 75 ? 'warn' : '')
+    const cpuTemp = pc.cpuTemp
+      ? ` <small class="${hot(pc.cpuTemp.c)}" title="${pc.cpuTemp.source === 'aproximada' ? 'Aproximada: sensor térmico do Windows. Para a leitura exata, deixe o LibreHardwareMonitor aberto.' : 'Sensor do processador'}">🌡 ${pc.cpuTemp.source === 'aproximada' ? '≈' : ''}${pc.cpuTemp.c} °C</small>`
+      : ''
     const meters = [
-      bar('Processador', pc.cpuPct, `${pc.cpuModel} · ${pc.cores} núcleos`),
+      bar(`Processador${cpuTemp}`, pc.cpuPct, `${pc.cpuModel} · ${pc.cores} núcleos`),
       bar('Memória', pc.ramPct, `${num(pc.ramUsedGb)} de ${num(pc.ramTotalGb)} GB`)
     ]
     if (pc.gpu) {
@@ -87,7 +91,8 @@
       ['Ligado há', `${pc.uptimeH} h`],
       pc.net && ['Internet agora', `↓ ${speed(pc.net.downKBs)} · ↑ ${speed(pc.net.upKBs)}`],
       pc.battery && ['Bateria', `${pc.battery.pct}%${pc.battery.charging ? ' ⚡ carregando' : ''}`],
-      !pc.gpu && pc.gpuName && ['Placa de vídeo', pc.gpuName]
+      !pc.gpu && pc.gpuName && ['Placa de vídeo', pc.gpuName],
+      !pc.cpuTemp && pc.windows && ['Temp. do processador', 'abra o LibreHardwareMonitor para ver']
     ].filter(Boolean)
     body(
       'card-pc',

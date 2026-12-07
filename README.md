@@ -54,7 +54,7 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 
 **Abas, etapa 2: Painel do dia e Notas.**
 
-- **Painel**: saudação, clima com previsão de 5 dias (Open-Meteo), dólar, euro, bitcoin e ethereum (AwesomeAPI), card **Seu PC** (atualiza a cada 5 s: processador, memória, placa de vídeo NVIDIA com VRAM e temperatura, discos, apps que mais usam memória, rede, bateria e sistema), e as manchetes do Brasil (Google Notícias). Atualiza sozinho a cada 2 min. No chat: "como tá o PC?", "quanto tá o dólar?", "quais as notícias?", "notícias do Flamengo".
+- **Painel**: saudação, clima com previsão de 5 dias (Open-Meteo), dólar, euro, bitcoin e ethereum (AwesomeAPI), card **Seu PC** (atualiza a cada 5 s: processador, memória, temperatura do processador (exata com o LibreHardwareMonitor aberto, aproximada sem ele), placa de vídeo NVIDIA com VRAM e temperatura, discos, apps que mais usam memória, rede, bateria e sistema), e as manchetes do Brasil (Google Notícias). Atualiza sozinho a cada 2 min. No chat: "como tá o PC?", "quanto tá o dólar?", "quais as notícias?", "notícias do Flamengo".
 - **Notas**: lista com busca, editor que salva sozinho (ou `Ctrl+S`), prévia formatada (títulos, listas, negrito, caixinhas `- [ ]`), nova nota e apagar (pede um segundo clique). São os mesmos arquivos que o Kairos anota em `Documentos\Kairos\Notas`.
 
 A página só aceita conexões do próprio PC e usa um token aleatório a cada vez que abre, então outros sites não conseguem mandar comandos para o Kairos.

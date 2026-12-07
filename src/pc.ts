@@ -34,6 +34,8 @@ export interface PcDetails {
   cpuPct: number
   cpuModel: string
   cores: number
+  /** Temperatura do processador. "aproximada" = sensor térmico do Windows (costuma ser da placa-mãe). */
+  cpuTemp: { c: number; source: 'sensor' | 'aproximada' } | null
   ramUsedGb: number
   ramTotalGb: number
   ramPct: number
@@ -114,6 +116,21 @@ $apps = @(Get-Process | Group-Object ProcessName | ForEach-Object { @{ n = $_.Na
 $bat = Get-CimInstance Win32_Battery | Select-Object -First 1
 $net = Get-NetAdapterStatistics | Measure-Object ReceivedBytes, SentBytes -Sum
 $gpu = (Get-CimInstance Win32_VideoController | Select-Object -First 1).Name
+# Temperatura do processador: LibreHardwareMonitor > OpenHardwareMonitor > sensor térmico do Windows (aproximado)
+$temp = $null; $tsrc = ''
+foreach ($ns in @('root/LibreHardwareMonitor', 'root/OpenHardwareMonitor')) {
+  if ($temp -ne $null) { break }
+  $sensors = @(Get-CimInstance -Namespace $ns -ClassName Sensor -ErrorAction SilentlyContinue | Where-Object { $_.SensorType -eq 'Temperature' -and $_.Identifier -match 'cpu' })
+  if ($sensors.Count) {
+    $best = $sensors | Where-Object { $_.Name -match 'Package|Tctl|Tdie|Core Average|CPU Total' } | Select-Object -First 1
+    if (-not $best) { $best = $sensors | Sort-Object Value -Descending | Select-Object -First 1 }
+    $temp = [math]::Round([double]$best.Value, 1); $tsrc = if ($ns -match 'Libre') { 'lhm' } else { 'ohm' }
+  }
+}
+if ($temp -eq $null) {
+  $zone = Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation -ErrorAction SilentlyContinue | Sort-Object HighPrecisionTemperature -Descending | Select-Object -First 1
+  if ($zone -and $zone.HighPrecisionTemperature -gt 0) { $temp = [math]::Round($zone.HighPrecisionTemperature / 10 - 273.15, 1); $tsrc = 'acpi' }
+}
 @{
   os = "$($os.Caption) $($os.Version)"
   disks = $disks
@@ -122,10 +139,13 @@ $gpu = (Get-CimInstance Win32_VideoController | Select-Object -First 1).Name
   rx = [int64]($net | Where-Object Property -eq 'ReceivedBytes').Sum
   tx = [int64]($net | Where-Object Property -eq 'SentBytes').Sum
   gpu = $gpu
+  temp = $temp
+  tsrc = $tsrc
 } | ConvertTo-Json -Compress -Depth 4
 `
 
 interface Slow {
+  cpuTemp: PcDetails['cpuTemp']
   windows: string
   disks: Disk[]
   apps: App[]
@@ -149,7 +169,10 @@ async function loadSlow(): Promise<Slow | null> {
   try {
     const d = JSON.parse(r.output.slice(r.output.indexOf('{')))
     const list = (x: unknown) => (Array.isArray(x) ? x : x ? [x] : [])
+    const temp = Number(d.temp)
     const result: Slow = {
+      // Abaixo de 5 °C ou acima de 120 °C é leitura errada do sensor: ignora.
+      cpuTemp: d.temp != null && temp > 5 && temp < 120 ? { c: Math.round(temp), source: d.tsrc === 'acpi' ? 'aproximada' : 'sensor' } : null,
       windows: String(d.os ?? '').replace('Microsoft ', '').trim(),
       disks: list(d.disks)
         .filter((k: any) => k.t > 0)
@@ -202,6 +225,7 @@ export async function pcDetails(wait = false): Promise<PcDetails> {
     cpuPct: cpu,
     cpuModel: cpus()[0]?.model.trim() ?? '',
     cores: cpus().length,
+    cpuTemp: slow?.cpuTemp ?? null,
     ramUsedGb: Math.round((used / GB) * 10) / 10,
     ramTotalGb: Math.round((totalmem() / GB) * 10) / 10,
     ramPct: Math.round((used / totalmem()) * 100),
@@ -221,7 +245,7 @@ export async function pcDetails(wait = false): Promise<PcDetails> {
 /** Texto para a IA (ferramenta status_do_pc). */
 export function pcAsText(p: PcDetails): string {
   const lines = [
-    `Processador: ${p.cpuPct}% (${p.cpuModel}, ${p.cores} núcleos).`,
+    `Processador: ${p.cpuPct}% (${p.cpuModel}, ${p.cores} núcleos)${p.cpuTemp ? `, ${p.cpuTemp.source === 'aproximada' ? 'cerca de ' : ''}${p.cpuTemp.c} °C` : ''}.`,
     `Memória: ${p.ramUsedGb} de ${p.ramTotalGb} GB (${p.ramPct}%).`,
     p.gpu ? `Placa de vídeo: ${p.gpu.name}, ${p.gpu.usagePct}% de uso, ${p.gpu.vramUsedMb} de ${p.gpu.vramTotalMb} MB de VRAM${p.gpu.tempC != null ? `, ${p.gpu.tempC} °C` : ''}.` : p.gpuName ? `Placa de vídeo: ${p.gpuName}.` : '',
     p.disks.length ? `Discos: ${p.disks.map((d) => `${d.drive} ${d.freeGb} GB livres de ${d.totalGb} GB`).join('; ')}.` : '',
