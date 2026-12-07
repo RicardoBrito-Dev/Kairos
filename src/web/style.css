@@ -309,11 +309,60 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #info-detail strong { display: block; font-size: 14px; margin-bottom: 4px; }
 #info-detail p { margin: 2px 0; color: var(--muted); font-size: 12px; }
 #info-detail a { color: var(--accent); font-size: 12px; }
-.globe-label { background: rgba(5, 8, 15, 0.9); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: 12px 'Segoe UI', sans-serif; color: var(--text); }
-.iss-marker { color: #fff; font: 600 11px 'Segoe UI', sans-serif; letter-spacing: 0.08em; text-shadow: 0 0 8px #38e1ff; white-space: nowrap; transform: translate(-50%, -50%); pointer-events: auto; cursor: pointer; }
-.iss-marker::before { content: '🛰 '; font-size: 16px; }
-.place-marker { color: var(--accent); font: 600 12px 'Segoe UI', sans-serif; white-space: nowrap; transform: translate(-50%, -100%); text-shadow: 0 0 6px #000; }
-.place-marker::before { content: '◉ '; }
+/* Marcadores no globo */
+.marker { pointer-events: auto; cursor: pointer; transform: translate(-50%, -50%); position: relative; line-height: 1; }
+.marker::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: rgba(5, 8, 15, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 4px 7px;
+  font: 11px 'Segoe UI', sans-serif;
+  color: var(--text);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.marker:hover::after, .marker.selected::after { opacity: 1; }
+.marker:hover, .marker.selected { z-index: 10; }
+
+.marker.plane { width: 20px; height: 20px; filter: drop-shadow(0 0 4px currentColor); transition: transform 0.2s; }
+.marker.plane svg { width: 100%; height: 100%; fill: currentColor; transition: transform 1s; }
+.marker.plane.selected { width: 28px; height: 28px; }
+
+.marker.quake {
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 18%, var(--color) 45%, transparent 72%);
+  box-shadow: 0 0 calc(var(--size) / 1.5) var(--color);
+  opacity: 0.9;
+}
+.marker.quake.strong::before {
+  content: '';
+  position: absolute;
+  inset: -40%;
+  border-radius: 50%;
+  border: 2px solid var(--color);
+  animation: quake-pulse 1.8s ease-out infinite;
+}
+.marker.quake.selected { outline: 2px solid #fff; outline-offset: 3px; }
+
+.marker.eonet { font-size: 16px; filter: drop-shadow(0 0 6px rgba(255, 160, 60, 0.8)); }
+.marker.eonet.selected { font-size: 24px; }
+
+.marker.iss { color: #fff; font: 600 11px 'Segoe UI', sans-serif; letter-spacing: 0.08em; text-shadow: 0 0 8px #38e1ff; white-space: nowrap; }
+.marker.iss::before { content: '🛰 '; font-size: 18px; vertical-align: middle; }
+
+.marker.place { color: var(--accent); font: 600 12px 'Segoe UI', sans-serif; white-space: nowrap; transform: translate(-50%, -100%); text-shadow: 0 0 6px #000; }
+.marker.place::before { content: '◉ '; }
+
+@keyframes quake-pulse { from { transform: scale(0.6); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
 
 .last-reply {
   position: absolute;

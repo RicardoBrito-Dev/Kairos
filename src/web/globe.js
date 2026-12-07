@@ -60,14 +60,6 @@
       .backgroundImageUrl(IMG + 'night-sky.png')
       .atmosphereColor('#38e1ff')
       .atmosphereAltitude(0.18)
-      // Pontos: terremotos, eventos e aviões juntos (cada um com seu "kind").
-      .pointLat('lat')
-      .pointLng('lng')
-      .pointAltitude((d) => d.alt)
-      .pointRadius((d) => d.radius)
-      .pointColor((d) => d.color)
-      .pointLabel((d) => `<div class="globe-label">${d.label}</div>`)
-      .onPointClick((d) => select(d.key, true))
       // Ondas nos terremotos fortes.
       .ringLat('lat')
       .ringLng('lng')
@@ -84,17 +76,15 @@
       .pathDashLength(0.02)
       .pathDashGap(0.008)
       .pathDashAnimateTime(30000)
-      // ISS e marcador de lugar como elementos HTML.
+      // Tudo o que aparece no globo é um elemento HTML (desenho de avião, ícones, círculos).
       .htmlLat('lat')
       .htmlLng('lng')
       .htmlAltitude((d) => d.alt)
-      .htmlElement((d) => {
-        const el = document.createElement('div')
-        el.className = d.kind === 'iss' ? 'iss-marker' : 'place-marker'
-        el.textContent = d.kind === 'iss' ? 'ISS' : d.name
-        if (d.kind === 'iss') el.onclick = () => select('iss', true)
-        return el
-      })
+      .htmlElement((d) => markerFor(d))
+      .htmlTransitionDuration(1000) // aviões andam suave de uma posição para a outra
+    // Esconde o que está atrás do globo (nas versões que suportam).
+    if (typeof world.htmlElementVisibilityModifier === 'function')
+      world.htmlElementVisibilityModifier((el, visible) => (el.style.opacity = visible ? '' : '0'))
     world.controls().autoRotate = true
     world.controls().autoRotateSpeed = 0.35
     world.pointOfView({ lat: -15, lng: -50, altitude: 2.4 })
@@ -159,34 +149,62 @@
   const quakeColor = (m) => (m >= 6 ? '#ff2d4a' : m >= 4.5 ? '#ff6a3d' : m >= 2.5 ? '#ffa94d' : '#ffd88a')
   const EVENT_COLORS = { Queimada: '#ff8a2a', Tempestade: '#7cc7ff', Vulcão: '#ff4d4d', 'Gelo marinho': '#d6f3ff', Enchente: '#4d8bff' }
 
-  function items() {
+  const EVENT_ICONS = { Queimada: '🔥', Tempestade: '🌀', Vulcão: '🌋', 'Gelo marinho': '🧊', Enchente: '🌊', Seca: '☀️', 'Poeira e fumaça': '🌫️', Deslizamento: '⛰️', Neve: '❄️', 'Temperatura extrema': '🌡️' }
+  const PLANE_SVG = '<svg viewBox="0 0 24 24"><path d="M12 1.5c.7 0 1.2.6 1.2 1.4V9l8.3 4.7v2.1l-8.3-2.5v4.9l2.3 1.7v1.6L12 20.6l-3.5.9v-1.6l2.3-1.7v-4.9l-8.3 2.5v-2.1L10.8 9V2.9c0-.8.5-1.4 1.2-1.4z"/></svg>'
+  const planeColor = (p) => (p.altitudeM === 0 ? '#8a96a8' : p.altitudeM == null ? '#cfd8e3' : p.altitudeM < 3000 ? '#ffd36e' : p.altitudeM < 9000 ? '#7cf3a0' : '#38e1ff')
+
+  /** Os elementos ficam guardados por chave: atualizar a posição não recria o desenho. */
+  const elements = new Map()
+
+  function markerFor(d) {
+    let el = elements.get(d.key)
+    if (!el) {
+      el = document.createElement('div')
+      el.addEventListener('click', (e) => {
+        e.stopPropagation()
+        select(d.key, true)
+      })
+      elements.set(d.key, el)
+    }
+    el.className = `marker ${d.kind}${state.selected === d.key ? ' selected' : ''}`
+    el.dataset.tip = d.tip ?? ''
+    if (d.kind === 'plane') {
+      if (!el.firstChild) el.innerHTML = PLANE_SVG
+      el.style.color = d.color
+      el.firstChild.style.transform = `rotate(${d.heading ?? 0}deg)`
+    } else if (d.kind === 'quake') {
+      el.style.setProperty('--size', `${d.size}px`)
+      el.style.setProperty('--color', d.color)
+      el.classList.toggle('strong', d.strong)
+    } else if (d.kind === 'eonet') {
+      el.textContent = d.icon
+    } else if (d.kind === 'iss') {
+      el.textContent = 'ISS'
+    } else if (d.kind === 'place') {
+      el.textContent = d.name
+    }
+    return el
+  }
+
+  /** Tudo o que deve aparecer no globo agora, com a dica que aparece ao passar o mouse. */
+  function markers() {
     const list = []
     if (state.layers.terremotos)
-      for (const q of state.quakes)
+      for (const q of state.quakes.filter((x) => x.mag >= 2 || state.selected === `quake:${x.id}`))
         list.push({
           key: `quake:${q.id}`,
           kind: 'quake',
           lat: q.lat,
           lng: q.lng,
-          alt: 0.01 + q.mag * 0.012,
-          radius: 0.15 + q.mag * 0.09,
+          alt: 0.003,
+          size: Math.round(5 + q.mag * 2.6),
           color: quakeColor(q.mag),
-          label: `<b>Magnitude ${q.mag}</b><br>${esc(q.place)}<br>${when(q.time)} · ${q.depth} km de profundidade`,
-          data: q
+          strong: q.mag >= 4.5,
+          tip: `M${q.mag} · ${q.place}`
         })
     if (state.layers.eventos_nasa)
-      for (const e of state.events)
-        list.push({
-          key: `eonet:${e.id}`,
-          kind: 'eonet',
-          lat: e.lat,
-          lng: e.lng,
-          alt: 0.03,
-          radius: 0.35,
-          color: EVENT_COLORS[e.category] ?? '#ffc94d',
-          label: `<b>${esc(e.category)}</b><br>${esc(e.title)}`,
-          data: e
-        })
+      for (const e of state.events.slice(0, 200))
+        list.push({ key: `eonet:${e.id}`, kind: 'eonet', lat: e.lat, lng: e.lng, alt: 0.005, icon: EVENT_ICONS[e.category] ?? '⚠️', tip: `${e.category} · ${e.title}` })
     if (state.layers.avioes)
       for (const p of state.planes)
         list.push({
@@ -194,12 +212,13 @@
           kind: 'plane',
           lat: p.lat,
           lng: p.lng,
-          alt: p.altitudeM ? 0.004 + p.altitudeM / 2_000_000 : 0.002,
-          radius: 0.06,
-          color: '#7cf3a0',
-          label: `<b>${esc(p.callsign)}</b>${p.type ? ` · ${esc(p.type)}` : ''}<br>${p.altitudeM ? `${p.altitudeM.toLocaleString('pt-BR')} m` : 'no chão'}${p.speedKmh ? ` · ${p.speedKmh} km/h` : ''}`,
-          data: p
+          alt: p.altitudeM ? 0.002 + p.altitudeM / 3_000_000 : 0.001,
+          heading: p.heading,
+          color: planeColor(p),
+          tip: `${p.callsign}${p.type ? ` · ${p.type}` : ''} · ${p.altitudeM ? `${p.altitudeM.toLocaleString('pt-BR')} m` : 'no chão'}`
         })
+    if (state.layers.iss && state.iss) list.push({ key: 'iss', kind: 'iss', lat: state.iss.lat, lng: state.iss.lng, alt: 0.06, tip: `Estação Espacial · ${state.iss.altitudeKm} km` })
+    if (state.marker) list.push({ key: 'place', kind: 'place', ...state.marker, alt: 0.01 })
     return list
   }
 
@@ -226,13 +245,13 @@
     if (state.selected) renderDetail(state.selected)
     if (!world) return
 
-    world.pointsData(items())
     world.ringsData(state.layers.terremotos ? state.quakes.filter((q) => q.mag >= 4.5) : [])
     world.pathsData(state.layers.iss && state.iss?.path?.length ? [{ points: state.iss.path }] : [])
-    const html = []
-    if (state.layers.iss && state.iss) html.push({ kind: 'iss', lat: state.iss.lat, lng: state.iss.lng, alt: 0.06 })
-    if (state.marker) html.push({ kind: 'place', ...state.marker, alt: 0.01 })
-    world.htmlElementsData(html)
+    const list = markers()
+    // Esquece os desenhos que saíram (avião que sumiu, camada desligada).
+    const keep = new Set(list.map((d) => d.key))
+    for (const key of elements.keys()) if (!keep.has(key)) elements.delete(key)
+    world.htmlElementsData(list)
   }
 
   function setCount(layer, value) {
@@ -294,7 +313,10 @@
   }
 
   function select(key, fly) {
+    const before = state.selected
     state.selected = key
+    elements.get(before)?.classList.remove('selected')
+    elements.get(key)?.classList.add('selected')
     renderDetail(key)
     const item = find(key)
     if (fly && item && world) {
