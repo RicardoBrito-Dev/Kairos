@@ -7,16 +7,33 @@
 
   const GLOBE_LIB = 'https://cdn.jsdelivr.net/npm/globe.gl@2/dist/globe.gl.min.js'
   const IMG = 'https://cdn.jsdelivr.net/npm/three-globe@2/example/img/'
+  // Fronteiras dos países (Natural Earth, domínio público), do pacote de exemplos do globe.gl.
+  const COUNTRIES_URL = 'https://cdn.jsdelivr.net/npm/globe.gl@2/example/datasets/ne_110m_admin_0_countries.geojson'
+  const regionNames = (() => {
+    try {
+      return new Intl.DisplayNames(['pt-BR'], { type: 'region' })
+    } catch {
+      return null
+    }
+  })()
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const when = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
   const state = {
-    layers: { terremotos: true, iss: true, eventos_nasa: false, avioes: false },
+    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false },
+    countries: [],
+    hoverCountry: null,
+    countryInfo: {},
+    /** Nível de zoom (0 = longe, 2 = perto): decide quantos nomes de países aparecem. */
+    zoomLevel: 0,
     quakes: [],
     iss: null,
     events: [],
+    /** Aviões da região (redes ADS-B, mais frescos) e do mundo todo (OpenSky, compacto). */
     planes: [],
+    world: null,
+    worldFetchedAt: 0,
     planesCenter: null,
     planesInfo: null,
     marker: null,
@@ -27,6 +44,7 @@
 
   let world = null
   let loading = null
+  let countriesReady = Promise.resolve()
   let active = false
   const timers = []
 
@@ -60,6 +78,28 @@
       .backgroundImageUrl(IMG + 'night-sky.png')
       .atmosphereColor('#38e1ff')
       .atmosphereAltitude(0.18)
+      // Países: contorno, território aceso ao passar o mouse, clique abre a ficha.
+      .polygonCapColor((f) => (f === state.hoverCountry || state.selected === `country:${f.code}` ? 'rgba(56,225,255,0.22)' : 'rgba(56,225,255,0.025)'))
+      .polygonSideColor(() => 'rgba(56,225,255,0.06)')
+      .polygonStrokeColor((f) => (state.selected === `country:${f.code}` ? 'rgba(160,240,255,0.95)' : 'rgba(110,210,255,0.4)'))
+      .polygonAltitude((f) => (f === state.hoverCountry || state.selected === `country:${f.code}` ? 0.012 : 0.005))
+      .polygonLabel((f) => `<div class="globe-tip">${esc(f.name)}</div>`)
+      .onPolygonHover((f) => {
+        state.hoverCountry = f
+        restylePolygons()
+        $('globe').style.cursor = f ? 'pointer' : ''
+      })
+      .onPolygonClick((f) => f.code && selectCountry(f.code, true))
+      .polygonsTransitionDuration(150)
+      // Aviões do mundo todo como pontinhos (milhares: tudo num desenho só, para ficar leve).
+      .pointLat('lat')
+      .pointLng('lng')
+      .pointAltitude(0.004)
+      .pointRadius(0.055)
+      .pointColor((d) => d.color)
+      .pointResolution(4)
+      .pointsMerge(true)
+      .pointsTransitionDuration(0)
       // Ondas nos terremotos fortes.
       .ringLat('lat')
       .ringLng('lng')
@@ -89,10 +129,99 @@
     world.controls().autoRotateSpeed = 0.35
     // Quando você para de girar sobre outra região, os aviões de lá são buscados.
     world.controls().addEventListener?.('end', followView)
+    // Ao aproximar ou afastar, mais ou menos nomes de países.
+    world.controls().addEventListener?.('change', onZoom)
+    countriesReady = loadCountries()
     world.pointOfView({ lat: -15, lng: -50, altitude: 2.4 })
     resize()
     window.addEventListener('resize', resize)
     $('globe-msg').textContent = ''
+  }
+
+  // -------------------------------------------------------------------------
+  // Países
+  // -------------------------------------------------------------------------
+
+  function codeOf(p) {
+    return [p.ISO_A2, p.ISO_A2_EH, p.WB_A2, p.iso_a2].find((c) => /^[A-Z]{2}$/.test(c ?? '')) ?? ''
+  }
+
+  function namePt(code, p) {
+    try {
+      if (code && regionNames) return regionNames.of(code)
+    } catch {
+      /* código desconhecido */
+    }
+    return p.NAME_PT ?? p.ADMIN ?? p.NAME ?? 'País'
+  }
+
+  /** Ponto para o nome: o que o Natural Earth sugere ou o meio da maior parte do território. */
+  function labelPoint(f) {
+    const p = f.properties
+    if (typeof p.LABEL_Y === 'number' && typeof p.LABEL_X === 'number') return { lat: p.LABEL_Y, lng: p.LABEL_X }
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
+    const ring = polys.map((poly) => poly[0]).sort((a, b) => b.length - a.length)[0] ?? []
+    const lngs = ring.map((c) => c[0])
+    const lats = ring.map((c) => c[1])
+    return { lat: (Math.min(...lats) + Math.max(...lats)) / 2, lng: (Math.min(...lngs) + Math.max(...lngs)) / 2 }
+  }
+
+  async function loadCountries() {
+    try {
+      const res = await fetch(COUNTRIES_URL)
+      const geo = await res.json()
+      state.countries = geo.features
+        .filter((f) => f.geometry && f.properties.ADMIN !== 'Antarctica')
+        .map((f) => {
+          const code = codeOf(f.properties)
+          return Object.assign(f, { code, name: namePt(code, f.properties), rank: f.properties.LABELRANK ?? 5, ...labelPoint(f) })
+        })
+      render()
+    } catch (e) {
+      console.warn('países', e.message)
+    }
+  }
+
+  function restylePolygons() {
+    if (!world) return
+    // Passar as mesmas funções de novo faz o globo redesenhar com o estado novo.
+    world.polygonCapColor(world.polygonCapColor()).polygonAltitude(world.polygonAltitude()).polygonStrokeColor(world.polygonStrokeColor())
+  }
+
+  let zoomTimer = null
+  function onZoom() {
+    clearTimeout(zoomTimer)
+    zoomTimer = setTimeout(() => {
+      const alt = world.pointOfView().altitude
+      const level = alt > 1.8 ? 0 : alt > 0.9 ? 1 : 2
+      if (level !== state.zoomLevel) {
+        state.zoomLevel = level
+        render()
+      }
+      // De perto, os desenhos acompanham a região que está na tela.
+      if (state.layers.avioes && level >= 1) moveTick()
+    }, 150)
+  }
+
+  async function selectCountry(code, fly) {
+    const f = state.countries.find((c) => c.code === code)
+    const before = state.selected
+    state.selected = `country:${code}`
+    elements.get(before)?.firstChild?.classList.remove('selected')
+    restylePolygons()
+    if (fly && f && world) {
+      world.controls().autoRotate = false
+      world.pointOfView({ lat: f.lat, lng: f.lng, altitude: 1.4 }, 1200)
+    }
+    renderDetail(state.selected)
+    if (!state.countryInfo[code]) {
+      try {
+        state.countryInfo[code] = await api(`/api/geo/pais?codigo=${code}`)
+      } catch {
+        state.countryInfo[code] = { code, name: f?.name ?? code, error: true }
+      }
+      if (state.selected === `country:${code}`) renderDetail(state.selected)
+    }
   }
 
   function resize() {
@@ -111,6 +240,20 @@
       if (layer === 'iss') state.iss = await api('/api/geo/iss')
       if (layer === 'eventos_nasa') state.events = await api('/api/geo/eventos_nasa')
       if (layer === 'avioes') {
+        // Mundo todo: respeita o intervalo do OpenSky (o servidor também guarda).
+        if (!state.world || Date.now() - state.worldFetchedAt > (state.world.nextUpdateMs ?? 300_000)) {
+          state.worldFetchedAt = Date.now()
+          api('/api/geo/avioes_mundo')
+            .then((w) => {
+              state.world = w
+              dotsKey = ''
+              render()
+            })
+            .catch((e) => {
+              state.world = { list: [], at: Date.now(), source: 'OpenSky', nextUpdateMs: 120_000, error: e.message }
+              render()
+            })
+        }
         if (!state.planesCenter) {
           const city = await api('/api/geo/cidade').catch(() => null)
           const pov = world?.pointOfView()
@@ -131,6 +274,14 @@
   function refreshActive() {
     for (const [layer, on] of Object.entries(state.layers)) if (on) refresh(layer)
   }
+
+  /** Aviões andando: redesenha os desenhos de perto (os pontinhos de longe, a cada 30 s). */
+  function moveTick() {
+    if (!world || !state.layers.avioes) return
+    world.htmlElementsData(currentMarkers())
+    updateDots()
+  }
+  setInterval(() => active && state.zoomLevel >= 1 && moveTick(), 3000)
 
   // Cada camada se atualiza no seu ritmo, só com a aba aberta.
   const RATES = { terremotos: 120_000, iss: 5_000, eventos_nasa: 900_000, avioes: 15_000 }
@@ -192,6 +343,8 @@
       el.textContent = 'ISS'
     } else if (d.kind === 'place') {
       el.textContent = d.name
+    } else if (d.kind === 'country') {
+      el.textContent = d.name
     }
     return anchor
   }
@@ -215,8 +368,8 @@
     if (state.layers.eventos_nasa)
       for (const e of state.events.slice(0, 200))
         list.push({ key: `eonet:${e.id}`, kind: 'eonet', lat: e.lat, lng: e.lng, alt: 0.005, icon: EVENT_ICONS[e.category] ?? '⚠️', tip: `${e.category} · ${e.title}` })
-    if (state.layers.avioes)
-      for (const p of state.planes)
+    if (state.layers.avioes && state.zoomLevel >= 1)
+      for (const p of nearbyPlanes(state.zoomLevel === 2 ? 700 : 1600, 250))
         list.push({
           key: `plane:${p.id}`,
           kind: 'plane',
@@ -227,21 +380,90 @@
           color: planeColor(p),
           tip: `${p.callsign}${p.type ? ` · ${p.type}` : ''} · ${p.altitudeM ? `${p.altitudeM.toLocaleString('pt-BR')} m` : 'no chão'}`
         })
+    if (state.layers.paises) {
+      const maxRank = [2, 4, 10][state.zoomLevel]
+      for (const c of state.countries)
+        if (c.rank <= maxRank || state.selected === `country:${c.code}`)
+          list.push({ key: `name:${c.code || c.name}`, kind: 'country', lat: c.lat, lng: c.lng, alt: 0.008, name: c.name })
+    }
     if (state.layers.iss && state.iss) list.push({ key: 'iss', kind: 'iss', lat: state.iss.lat, lng: state.iss.lng, alt: 0.06, tip: `Estação Espacial · ${state.iss.altitudeKm} km` })
     if (state.marker) list.push({ key: 'place', kind: 'place', ...state.marker, alt: 0.01 })
     return list
   }
 
+  /** Adianta a posição pelo tempo que passou, com a velocidade e o rumo (entre uma atualização e outra). */
+  function advance(lat, lng, speedKmh, heading, ms) {
+    if (!speedKmh || ms <= 0 || ms > 15 * 60_000) return [lat, lng]
+    const km = (speedKmh * ms) / 3_600_000
+    const rad = (heading * Math.PI) / 180
+    const dLat = (km * Math.cos(rad)) / 111.2
+    const dLng = (km * Math.sin(rad)) / (111.2 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)))
+    return [lat + dLat, ((lng + dLng + 540) % 360) - 180]
+  }
+
+  /** Todos os aviões: os do mundo, com os da região por cima (são mais frescos). */
+  function allPlanes() {
+    const byId = new Map()
+    const now = Date.now()
+    if (state.world?.list)
+      for (const [id, lat, lng, alt, speed, heading, callsign] of state.world.list) {
+        const [la, ln] = alt === -1 ? [lat, lng] : advance(lat, lng, speed, heading, now - state.world.at)
+        byId.set(id, { id, lat: la, lng: ln, altitudeM: alt === -1 ? 0 : alt, speedKmh: speed, heading, callsign })
+      }
+    for (const p of state.planes) byId.set(p.id, p)
+    return byId
+  }
+
+  function viewCenter() {
+    const pov = world?.pointOfView()
+    return pov ? { lat: pov.lat, lng: pov.lng } : state.planesCenter ?? { lat: -15, lng: -50 }
+  }
+
+  /** Os mais perto do centro da tela, para virar desenho de avião. */
+  function nearbyPlanes(maxKm, max) {
+    const c = viewCenter()
+    const list = []
+    for (const p of allPlanes().values()) {
+      // Filtro rápido por graus antes da conta exata.
+      if (Math.abs(p.lat - c.lat) > maxKm / 100) continue
+      const d = distKm(c, p)
+      if (d <= maxKm) list.push({ ...p, distanceKm: Math.round(d) })
+    }
+    return list.sort((a, b) => a.distanceKm - b.distanceKm).slice(0, max)
+  }
+
+  let dotsKey = ''
+  let dotsAt = 0
+  /** Pontinhos do mundo todo (de longe). Só refaz quando muda algo ou a cada 30 s. */
+  function updateDots(force) {
+    if (!world) return
+    const show = state.layers.avioes && state.zoomLevel < 2
+    const key = `${show}-${state.zoomLevel}-${state.world?.at}-${state.planes.length}`
+    if (!force && key === dotsKey && Date.now() - dotsAt < 30_000) return
+    dotsKey = key
+    dotsAt = Date.now()
+    world.pointsData(show ? [...allPlanes().values()].map((p) => ({ lat: p.lat, lng: p.lng, color: planeColor(p) })) : [])
+  }
+
   function renderPlanesHint() {
     const hint = $('planes-hint')
     const info = state.planesInfo
-    if (!state.layers.avioes || !info) {
+    if (!state.layers.avioes) {
       hint.textContent = 'Aviões até ~450 km da sua cidade (KAIROS_CITY). Gire o globo e pare sobre outra região para ver os aviões de lá.'
       return
     }
-    hint.textContent = info.list.length
-      ? `${info.list.length} aviões num raio de ${info.radiusKm} km ${info.where} (rede ${info.source}).`
-      : `Nada num raio de ${info.radiusKm} km ${info.where}. ${info.problems.join(' · ')}`
+    const w = state.world
+    const worldText = w
+      ? w.list.length
+        ? `${w.list.length.toLocaleString('pt-BR')} no mundo (OpenSky, a cada ${Math.round((w.nextUpdateMs ?? 300_000) / 60_000)} min).`
+        : `Mundo: ${w.error ?? 'sem dados'}.`
+      : 'Carregando o mundo…'
+    const regionText = !info
+      ? 'Procurando na região…'
+      : info.list.length
+      ? `${info.list.length} ao vivo num raio de ${info.radiusKm} km ${info.where} (rede ${info.source}).`
+      : `Nenhum ao vivo num raio de ${info.radiusKm} km ${info.where}.`
+    hint.textContent = `${worldText} ${regionText} Aproxime o globo para ver os desenhos.`
   }
 
   function render() {
@@ -249,19 +471,25 @@
     // Contadores e lista lateral funcionam mesmo sem o globo (sem internet).
     setCount('terremotos', state.quakes.length)
     setCount('eventos_nasa', state.events.length)
-    setCount('avioes', state.planes.length)
+    setCount('avioes', state.world?.list?.length ? state.world.list.length.toLocaleString('pt-BR') : state.planes.length)
     setCount('iss', state.iss ? `${state.iss.altitudeKm} km` : '')
     renderList()
     if (state.selected) renderDetail(state.selected)
     if (!world) return
 
+    world.polygonsData(state.layers.paises ? state.countries : [])
+    updateDots()
     world.ringsData(state.layers.terremotos ? state.quakes.filter((q) => q.mag >= 4.5) : [])
     world.pathsData(state.layers.iss && state.iss?.path?.length ? [{ points: state.iss.path }] : [])
+    world.htmlElementsData(currentMarkers())
+  }
+
+  function currentMarkers() {
     const list = markers()
     // Esquece os desenhos que saíram (avião que sumiu, camada desligada).
     const keep = new Set(list.map((d) => d.key))
     for (const key of elements.keys()) if (!keep.has(key)) elements.delete(key)
-    world.htmlElementsData(list)
+    return list
   }
 
   function setCount(layer, value) {
@@ -282,9 +510,10 @@
       list.append(li)
     }
     if (shown === 'avioes') {
-      $('info-title').textContent = 'Aviões mais perto'
-      for (const p of state.planes.slice(0, 30)) add(`plane:${p.id}`, p.distanceKm != null ? `${p.distanceKm}km` : '✈', p.callsign, `${p.altitudeM ? `${p.altitudeM.toLocaleString('pt-BR')} m` : 'no chão'}${p.type ? ` · ${p.type}` : ''}`)
-      if (!state.planes.length) list.innerHTML = `<li><span>${state.planesInfo ? 'Nenhum avião encontrado. Gire o globo até outra região e clique em "Procurar aqui".' : 'Procurando aviões…'}</span></li>`
+      $('info-title').textContent = 'Aviões perto do centro da tela'
+      const near = nearbyPlanes(2500, 30)
+      for (const p of near) add(`plane:${p.id}`, p.distanceKm != null ? `${p.distanceKm}km` : '✈', p.callsign, `${p.altitudeM ? `${p.altitudeM.toLocaleString('pt-BR')} m` : 'no chão'}${p.type ? ` · ${p.type}` : ''}`)
+      if (!near.length) list.innerHTML = `<li><span>${state.planesInfo ? 'Nenhum avião encontrado. Gire o globo até outra região e clique em "Procurar aqui".' : 'Procurando aviões…'}</span></li>`
     } else if (shown === 'eventos_nasa') {
       $('info-title').textContent = 'Eventos da NASA em aberto'
       for (const e of state.events.slice(0, 40)) add(`eonet:${e.id}`, '●', e.title, e.category)
@@ -300,9 +529,17 @@
   }
 
   function find(key) {
+    if (key.startsWith('country:')) {
+      const c = state.countries.find((x) => `country:${x.code}` === key)
+      return c && { kind: 'country', lat: c.lat, lng: c.lng, data: { ...c, ...(state.countryInfo[c.code] ?? {}) } }
+    }
     if (key === 'iss') return state.iss && { kind: 'iss', lat: state.iss.lat, lng: state.iss.lng, data: state.iss }
     const [kind, id] = key.split(':')
-    const source = kind === 'quake' ? state.quakes : kind === 'eonet' ? state.events : kind === 'plane' ? state.planes : []
+    if (kind === 'plane') {
+      const p = allPlanes().get(id)
+      return p && { kind, lat: p.lat, lng: p.lng, data: { ...p, distanceKm: Math.round(distKm(viewCenter(), p)) } }
+    }
+    const source = kind === 'quake' ? state.quakes : kind === 'eonet' ? state.events : []
     const data = source.find((x) => String(x.id) === id)
     return data && { kind, lat: data.lat, lng: data.lng, data }
   }
@@ -318,7 +555,18 @@
       box.innerHTML = `<strong>Estação Espacial (ISS)</strong><p>${d.altitudeKm} km de altura · ${d.speedKmh.toLocaleString('pt-BR')} km/h</p><p>Lat ${d.lat.toFixed(2)}, Lon ${d.lng.toFixed(2)} · ${esc(d.visibility)}</p>`
     else if (item.kind === 'eonet')
       box.innerHTML = `<strong>${esc(d.title)}</strong><p>${esc(d.category)} · ${d.date ? when(d.date) : ''}</p>${d.source ? `<a href="${esc(d.source)}" target="_blank" rel="noopener">Fonte</a>` : ''}`
-    else if (item.kind === 'plane')
+    else if (item.kind === 'country') {
+      const n = (x) => x.toLocaleString('pt-BR')
+      const rows = [
+        d.capital && `Capital: ${esc(d.capital)}`,
+        d.population && `População: ${d.population >= 1e6 ? `${(d.population / 1e6).toFixed(1).replace('.', ',')} milhões` : n(d.population)}`,
+        d.areaKm2 && `Área: ${n(Math.round(d.areaKm2))} km²`,
+        d.region && esc(d.region),
+        d.languages?.length && `Idiomas: ${esc(d.languages.slice(0, 3).join(', '))}`,
+        d.currencies?.length && `Moeda: ${esc(d.currencies.slice(0, 2).join(', '))}`
+      ].filter(Boolean)
+      box.innerHTML = `<strong>${d.flag ? d.flag + ' ' : ''}${esc(d.name)}</strong>${rows.length ? rows.map((r) => `<p>${r}</p>`).join('') : `<p>${d.error ? 'Não consegui carregar a ficha.' : 'Carregando a ficha…'}</p>`}`
+    } else if (item.kind === 'plane')
       box.innerHTML = `<strong>${esc(d.callsign)}</strong><p>${d.type ? esc(d.type) + ' · ' : ''}${d.altitudeM ? `${d.altitudeM.toLocaleString('pt-BR')} m` : 'no chão'}${d.speedKmh ? ` · ${d.speedKmh} km/h` : ''}${d.heading != null ? ` · rumo ${d.heading}°` : ''}</p>${d.distanceKm != null ? `<p>${d.distanceKm} km de distância</p>` : ''}`
   }
 
@@ -342,8 +590,8 @@
   document.querySelectorAll('[data-layer]').forEach((box) => {
     box.onchange = () => {
       state.layers[box.dataset.layer] = box.checked
-      if (box.checked) state.focusLayer = box.dataset.layer
-      if (box.checked) refresh(box.dataset.layer)
+      if (box.checked && box.dataset.layer !== 'paises') state.focusLayer = box.dataset.layer
+      if (box.checked && box.dataset.layer !== 'paises') refresh(box.dataset.layer)
       else render()
     }
   })
@@ -418,6 +666,12 @@
       await loading
       if (event.layer) await refresh(event.layer)
       if (event.select) select(event.select, false)
+      if (event.country) {
+        setLayer('paises', true)
+        await countriesReady
+        render()
+        selectCountry(event.country, false)
+      }
       if (event.focus && world) {
         world.controls().autoRotate = false
         world.pointOfView(event.focus, 1500)

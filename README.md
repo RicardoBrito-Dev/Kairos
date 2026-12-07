@@ -47,9 +47,10 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 | Terremotos (24 h) | USGS | "mostra o maior terremoto de hoje", "teve terremoto no Japão?" |
 | Estação Espacial | wheretheiss.at | "onde está a ISS agora?" |
 | Eventos naturais | NASA EONET | "tem queimada no Brasil?", "algum vulcão ativo?" |
-| Aviões | adsb.lol | "quais aviões estão passando aqui perto?" |
+| Aviões do mundo todo | OpenSky (mundo) + adsb.lol / airplanes.live / adsb.fi (região, ao vivo) | "quais aviões estão passando aqui perto?" |
+| Países | Natural Earth + REST Countries | "mostra o Japão no globo" (contorno, nome em português e ficha) |
 
-Funciona por clique (camadas à esquerda, lista à direita, clique para voar até o ponto) e por comando: o Kairos abre a aba e leva a câmera até o lugar. O globo usa a biblioteca globe.gl, carregada da internet; sem internet, as listas continuam funcionando. Para os aviões, ponha sua cidade em `KAIROS_CITY` no `.env`.
+Funciona por clique (camadas à esquerda, lista à direita, clique para voar até o ponto) e por comando: o Kairos abre a aba e leva a câmera até o lugar. O globo usa a biblioteca globe.gl, carregada da internet; sem internet, as listas continuam funcionando. Para os aviões, ponha sua cidade em `KAIROS_CITY` no `.env`. De longe os aviões do mundo aparecem como pontinhos (atualizam a cada 5 min sem conta no OpenSky, ou a cada 1 min com `OPENSKY_CLIENT_ID`/`OPENSKY_CLIENT_SECRET`); de perto viram desenhos e andam pela velocidade e rumo de cada um.
 
 A página só aceita conexões do próprio PC e usa um token aleatório a cada vez que abre, então outros sites não conseguem mandar comandos para o Kairos.
 

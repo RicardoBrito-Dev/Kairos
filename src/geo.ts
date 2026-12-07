@@ -214,13 +214,130 @@ export function planes(lat: number, lng: number, radiusKm = 450): Promise<Planes
   })
 }
 
+export interface Place {
+  lat: number
+  lng: number
+  name: string
+  /** Código do país (BR, JP…). */
+  countryCode?: string
+  /** O lugar é um país inteiro (e não uma cidade). */
+  isCountry?: boolean
+}
+
+// ---------------------------------------------------------------------------
+// Aviões do mundo todo (OpenSky Network)
+// Sem conta: 400 créditos por dia e o mundo inteiro custa 4, então atualiza a cada 5 min.
+// Com conta grátis (OPENSKY_CLIENT_ID e OPENSKY_CLIENT_SECRET no .env): 4000 por dia, a cada 1 min.
+// ---------------------------------------------------------------------------
+
+export interface WorldPlanes {
+  /** [id, lat, lng, altitude em m (ou -1 no chão), velocidade em km/h, rumo, indicativo] — compacto, são milhares. */
+  list: [string, number, number, number, number, number, string][]
+  /** Hora dos dados (ms), para a tela adiantar as posições pela velocidade. */
+  at: number
+  source: string
+  nextUpdateMs: number
+  error?: string
+}
+
+let openskyToken: { value: string; expires: number } | null = null
+let openskyBlockedUntil = 0
+
+async function openskyAuth(): Promise<Record<string, string>> {
+  const id = process.env.OPENSKY_CLIENT_ID?.trim()
+  const secret = process.env.OPENSKY_CLIENT_SECRET?.trim()
+  if (!id || !secret) return {}
+  if (!openskyToken || Date.now() > openskyToken.expires) {
+    const res = await fetch('https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: id, client_secret: secret }),
+      signal: AbortSignal.timeout(15_000)
+    })
+    if (!res.ok) throw new Error(`login no OpenSky recusado (${res.status})`)
+    const data: any = await res.json()
+    openskyToken = { value: data.access_token, expires: Date.now() + (Number(data.expires_in) || 1800) * 1000 - 60_000 }
+  }
+  return { Authorization: `Bearer ${openskyToken.value}` }
+}
+
+export function worldPlanes(): Promise<WorldPlanes> {
+  const logged = Boolean(process.env.OPENSKY_CLIENT_ID && process.env.OPENSKY_CLIENT_SECRET)
+  const ttl = logged ? 60_000 : 5 * 60_000
+  return cached('world-planes', ttl, async () => {
+    if (Date.now() < openskyBlockedUntil) {
+      const prev = cache.get('world-planes-last')?.value as WorldPlanes | undefined
+      return { ...(prev ?? { list: [], at: Date.now(), source: 'OpenSky' }), nextUpdateMs: openskyBlockedUntil - Date.now(), error: 'limite diário do OpenSky atingido' }
+    }
+    const res = await fetch('https://opensky-network.org/api/states/all', { headers: { 'User-Agent': 'Kairos/0.6', ...(await openskyAuth()) }, signal: AbortSignal.timeout(30_000) })
+    if (res.status === 429) {
+      const wait = Number(res.headers.get('x-rate-limit-retry-after-seconds')) || 3600
+      openskyBlockedUntil = Date.now() + wait * 1000
+      throw new Error(`limite do OpenSky atingido; libera em ${Math.ceil(wait / 60)} min`)
+    }
+    if (!res.ok) throw new Error(`OpenSky respondeu ${res.status}`)
+    const data: any = await res.json()
+    const list: WorldPlanes['list'] = []
+    for (const s of data.states ?? []) {
+      // [icao24, callsign, país, t_pos, t_contato, lon, lat, alt_baro, no_chão, velocidade m/s, rumo, ...]
+      if (typeof s[5] !== 'number' || typeof s[6] !== 'number') continue
+      list.push([String(s[0]), Math.round(s[6] * 1e4) / 1e4, Math.round(s[5] * 1e4) / 1e4, s[8] ? -1 : Math.round(s[7] ?? s[13] ?? 0), Math.round((s[9] ?? 0) * 3.6), Math.round(s[10] ?? 0), String(s[1] ?? '').trim() || String(s[0])])
+    }
+    const result = { list, at: (Number(data.time) || Date.now() / 1000) * 1000, source: 'OpenSky', nextUpdateMs: ttl }
+    cache.set('world-planes-last', { at: Date.now(), value: result })
+    return result
+  })
+}
+
 /** Nome de lugar → coordenadas (Open-Meteo, grátis). */
-export async function geocode(name: string): Promise<{ lat: number; lng: number; name: string } | null> {
+export async function geocode(name: string): Promise<Place | null> {
   const key = `geo:${name.toLowerCase()}`
   return cached(key, 24 * 3600_000, async () => {
     const data = await getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=pt`)
     const p = data?.results?.[0]
-    return p ? { lat: p.latitude, lng: p.longitude, name: [p.name, p.admin1, p.country].filter(Boolean).join(', ') } : null
+    if (!p) return null
+    const isCountry = /^PCL/.test(String(p.feature_code ?? ''))
+    return {
+      lat: p.latitude,
+      lng: p.longitude,
+      name: isCountry ? String(p.name) : [p.name, p.admin1, p.country].filter(Boolean).join(', '),
+      countryCode: p.country_code ? String(p.country_code).toUpperCase() : undefined,
+      isCountry
+    }
+  })
+}
+
+export interface Country {
+  code: string
+  name: string
+  officialName?: string
+  flag?: string
+  capital?: string
+  population?: number
+  areaKm2?: number
+  region?: string
+  languages?: string[]
+  currencies?: string[]
+}
+
+/** Ficha de um país pelo código (REST Countries, grátis). Nomes em português quando houver. */
+export function country(code: string): Promise<Country> {
+  const cc = code.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3)
+  return cached(`country:${cc}`, 7 * 24 * 3600_000, async () => {
+    const d = await getJson(`https://restcountries.com/v3.1/alpha/${cc}?fields=name,translations,capital,population,area,region,subregion,flag,languages,currencies`)
+    const c = Array.isArray(d) ? d[0] : d
+    return {
+      code: cc,
+      name: c?.translations?.por?.common ?? c?.name?.common ?? cc,
+      officialName: c?.translations?.por?.official ?? c?.name?.official,
+      flag: c?.flag,
+      capital: c?.capital?.[0],
+      population: c?.population,
+      areaKm2: c?.area,
+      region: [c?.region, c?.subregion].filter(Boolean).join(' · '),
+      languages: c?.languages ? Object.values(c.languages).map(String) : [],
+      currencies: c?.currencies ? Object.values(c.currencies).map((x: any) => `${x.name}${x.symbol ? ` (${x.symbol})` : ''}`) : []
+    }
   })
 }
 

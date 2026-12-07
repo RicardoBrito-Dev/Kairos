@@ -1,7 +1,7 @@
 // Ferramenta globo: responde sobre terremotos, ISS, eventos da NASA e aviões,
 // e (com a interface aberta) mostra na aba Globo, com a câmera já no lugar.
 
-import { distanceKm, earthquakes, geocode, iss, nasaEvents, planes } from '../geo.ts'
+import { country, distanceKm, earthquakes, geocode, iss, nasaEvents, planes } from '../geo.ts'
 import { emitUi, hasUi } from '../ui.ts'
 import { choice, normalize, text, tool } from './tool.ts'
 
@@ -15,7 +15,7 @@ async function place(name: string) {
 
 export const globo = tool(
   'globo',
-  'Mundo ao vivo no globo 3D: terremotos (últimas 24 h), posição da Estação Espacial (ISS), eventos naturais da NASA (queimadas, tempestades, vulcões) e aviões no céu perto de uma cidade. Também gira o globo até um lugar.',
+  'Mundo ao vivo no globo 3D: terremotos (últimas 24 h), posição da Estação Espacial (ISS), eventos naturais da NASA (queimadas, tempestades, vulcões) e aviões no céu perto de uma cidade. Também gira o globo até um lugar ou país (país mostra o território e a ficha: capital, população, área).',
   {
     acao: choice('O que mostrar', ['terremotos', 'iss', 'eventos_nasa', 'avioes', 'lugar']),
     alvo: text(
@@ -112,6 +112,15 @@ export const globo = tool(
     if (acao === 'lugar') {
       const p = await place(target)
       if (!p) return `Não encontrei "${target}".`
+      // País inteiro: destaca o território e abre a ficha.
+      if (p.isCountry && p.countryCode) {
+        emitUi({ tab: 'globo', country: p.countryCode, focus: { lat: p.lat, lng: p.lng, altitude: 1.4 } })
+        const c = await country(p.countryCode).catch(() => null)
+        const facts = c
+          ? ` ${c.name}: capital ${c.capital ?? '—'}, ${c.population ? `${(c.population / 1e6).toFixed(1).replace('.', ',')} milhões de habitantes` : ''}${c.areaKm2 ? `, ${Math.round(c.areaKm2).toLocaleString('pt-BR')} km²` : ''}.`
+          : ''
+        return (hasUi() ? `Mostrando ${p.name} no globo.` : '') + facts
+      }
       emitUi({ tab: 'globo', focus: { lat: p.lat, lng: p.lng, altitude: 0.6 }, marker: { lat: p.lat, lng: p.lng, name: p.name } })
       return hasUi() ? `Girei o globo até ${p.name}.` : `${p.name}: latitude ${p.lat.toFixed(2)}, longitude ${p.lng.toFixed(2)}.`
     }

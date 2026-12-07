@@ -14,7 +14,7 @@ import { loadFacts, loadHistory } from './memory.ts'
 import { isWindows, openUrl } from './os.ts'
 import { spawn } from 'node:child_process'
 import { setUiSink } from './ui.ts'
-import { earthquakes, geocode, iss, nasaEvents, planes } from './geo.ts'
+import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
 
 const PORT = Number(process.env.KAIROS_PORT) || 3737
 const TOKEN = randomBytes(24).toString('hex')
@@ -65,6 +65,8 @@ async function geoRoute(url: URL): Promise<unknown> {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('faltou lat/lng')
     return planes(lat, lng, Math.min(460, Number(url.searchParams.get('raio')) || 450))
   }
+  if (layer === 'avioes_mundo') return worldPlanes()
+  if (layer === 'pais') return country(String(url.searchParams.get('codigo') ?? ''))
   if (layer === 'cidade') {
     const city = process.env.KAIROS_CITY?.trim()
     return city ? geocode(city) : null
