@@ -288,3 +288,56 @@ export async function wakeDevice(query: string): Promise<string> {
   await wake(mac)
   return nick[mac] ?? mac
 }
+
+// ---------------------------------------------------------------------------
+// Bloquear um aparelho (no roteador)
+// ---------------------------------------------------------------------------
+//
+// Tirar um aparelho do Wi-Fi de verdade quem faz é o roteador: o Kairos abre a página de
+// administração dele e mostra onde bloquear pelo MAC. Nada de deauth/ARP spoofing (ataque de
+// rede, instável e ilegal mesmo na própria rede): isso fica de fora de propósito.
+
+/** Pelo fabricante do roteador, o caminho do menu onde fica o bloqueio por MAC. */
+const ROUTER_GUIDES: [RegExp, string][] = [
+  [/tp-?link/i, 'Entre e vá em Avançado → Segurança → Controle de Acesso (ou Rede → Filtro MAC). Ligue o controle, escolha "Bloquear", some o MAC e salve.'],
+  [/d-?link/i, 'Entre e vá em Avançado → Filtro de MAC (ou Controle de Acesso). Adicione o MAC na lista de bloqueados e salve.'],
+  [/intelbras/i, 'Entre e vá em Rede sem fio → Controle de acesso MAC (ou Avançado → Firewall → Filtro MAC). Escolha bloquear, some o MAC e salve.'],
+  [/huawei/i, 'Entre e vá em Mais funções → Segurança → Filtragem MAC (ou Controle de acesso Wi-Fi). Adicione o MAC à lista negra e salve.'],
+  [/zte/i, 'Entre e vá em Gerência de acesso → Filtro MAC (ou Wi-Fi → Controle de acesso). Adicione o MAC e salve.'],
+  [/mikrotik|routerboard/i, 'Entre e vá em Wireless → Access List: adicione o MAC com "Authentication" desmarcado, ou use o Firewall para bloqueá-lo.'],
+  [/ubiquiti|unifi/i, 'No painel UniFi, abra o cliente e use "Block" (Bloquear).'],
+  [/asus/i, 'Entre e vá em Rede sem fio → Filtro de endereço MAC sem fio. Escolha "Rejeitar", some o MAC e aplique.'],
+  [/arris|technicolor|sagemcom|askey|fiberhome|nokia/i, 'Procure por "Filtro MAC", "Controle de acesso" ou "Dispositivos" no menu, adicione o MAC à lista de bloqueados e salve. (Roteador da operadora: às vezes o bloqueio fica no app da operadora.)']
+]
+
+export function blockGuide(gatewayMac: string): string {
+  const vendor = vendorOf(gatewayMac)
+  const guide = ROUTER_GUIDES.find(([re]) => re.test(vendor))?.[1]
+  return guide ?? 'No menu do roteador, procure por "Filtro MAC", "Controle de acesso", "Lista de bloqueio" ou "Dispositivos conectados", adicione o MAC à lista de bloqueados e salve. (Se o roteador é da operadora, o bloqueio às vezes fica no app dela.)'
+}
+
+export interface BlockInfo {
+  mac: string
+  label: string
+  routerUrl: string
+  routerVendor: string
+  guide: string
+}
+
+/** Dados para bloquear um aparelho: o MAC, o endereço do roteador e o passo a passo. */
+export function blockInfo(macOrIp: string): BlockInfo {
+  const scan = lastScan
+  if (!scan) throw new Error('rode "Procurar aparelhos" primeiro')
+  const q = macOrIp.trim().toLowerCase()
+  const dev = scan.devices.find((d) => d.mac.toLowerCase() === normalizeMac(q).toLowerCase() || d.ip === q || deviceLabel(d).toLowerCase() === q)
+  if (!dev) throw new Error(`não achei "${macOrIp}" na rede`)
+  if (dev.self) throw new Error('esse é o próprio PC')
+  if (dev.gateway) throw new Error('esse é o roteador')
+  return {
+    mac: dev.mac,
+    label: deviceLabel(dev),
+    routerUrl: `http://${scan.iface.gateway}`,
+    routerVendor: vendorOf(scan.iface.mac),
+    guide: blockGuide(scan.iface.mac)
+  }
+}

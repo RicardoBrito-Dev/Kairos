@@ -140,7 +140,7 @@
     $('net-list').innerHTML = scan.devices
       .map(
         (d) =>
-          `<li><span class="net-dot ${d.online ? '' : 'off'}" title="${d.online ? 'conectado' : 'visto há pouco'}"></span><div class="net-main"><span class="net-name" data-mac="${esc(d.mac)}" title="Dar apelido">${esc(d.label)}${d.self ? ' (este PC)' : ''}${d.gateway ? ' (roteador)' : ''}</span><small>${esc(d.ip)} · ${esc(d.hostname && d.hostname !== d.label ? `${d.hostname} · ` : '')}${esc(d.vendor)}</small></div>${d.self || d.gateway ? '' : `<button type="button" data-wake="${esc(d.mac)}" title="Ligar pela rede (Wake-on-LAN)">⏻</button>`}</li>`
+          `<li><span class="net-dot ${d.online ? '' : 'off'}" title="${d.online ? 'conectado' : 'visto há pouco'}"></span><div class="net-main"><span class="net-name" data-mac="${esc(d.mac)}" title="Dar apelido">${esc(d.label)}${d.self ? ' (este PC)' : ''}${d.gateway ? ' (roteador)' : ''}</span><small>${esc(d.ip)} · ${esc(d.hostname && d.hostname !== d.label ? `${d.hostname} · ` : '')}${esc(d.vendor)}</small></div>${d.self || d.gateway ? '' : `<button type="button" data-wake="${esc(d.mac)}" title="Ligar pela rede (Wake-on-LAN)">⏻</button><button type="button" class="net-block" data-block="${esc(d.mac)}" title="Bloquear no roteador">🚫</button>`}</li>`
       )
       .join('')
     $('net-list').querySelectorAll('.net-name').forEach((el) => {
@@ -155,6 +155,15 @@
       b.onclick = async () => {
         const r = await post('/api/casa/rede/ligar', { mac: b.dataset.wake }).catch((e) => ({ text: `Não deu: ${e.message}` }))
         window.toast?.(r.text)
+      }
+    })
+    $('net-list').querySelectorAll('[data-block]').forEach((b) => {
+      b.onclick = async () => {
+        try {
+          showBlock(await post('/api/casa/rede/bloquear', { mac: b.dataset.block }))
+        } catch (e) {
+          window.toast?.(`Não deu: ${e.message}`)
+        }
       }
     })
   }
@@ -205,6 +214,27 @@
   $('sleep-cancel').onclick = async () => {
     await api('/api/timer', { method: 'DELETE' }).catch(() => {})
     showTimer(null)
+  }
+
+  function showBlock(info) {
+    $('block-name').textContent = info.label
+    $('block-mac').textContent = info.mac
+    $('block-router').href = info.routerUrl
+    $('block-router').textContent = info.routerUrl
+    $('block-guide').textContent = info.guide
+    $('block-dialog').hidden = false
+  }
+  $('block-copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('block-mac').textContent)
+      window.toast?.('MAC copiado.')
+    } catch {
+      window.toast?.('Copie o MAC manualmente.')
+    }
+  }
+  $('block-close').onclick = () => ($('block-dialog').hidden = true)
+  $('block-dialog').onclick = (e) => {
+    if (e.target === $('block-dialog')) $('block-dialog').hidden = true
   }
 
   window.KairosCasa = {

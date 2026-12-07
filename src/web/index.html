@@ -517,6 +517,20 @@
     </div>
 
     <div class="toast" id="toast" role="status"></div>
+    <div class="reminder-pop" id="block-dialog" hidden role="dialog">
+      <div class="reminder-box block-box">
+        <h2>🚫 Bloquear <span id="block-name"></span></h2>
+        <p>Quem tira um aparelho do Wi-Fi é o roteador. Faça assim:</p>
+        <ol class="block-steps">
+          <li>Abra o seu roteador: <a id="block-router" href="#" target="_blank" rel="noopener"></a> (abri pra você no navegador do PC).</li>
+          <li>Entre com o usuário e a senha do roteador (ficam numa etiqueta embaixo dele, ou foram definidos na instalação).</li>
+          <li>Bloqueie este endereço (MAC): <code id="block-mac"></code> <button class="ghost small-btn" id="block-copy" type="button">Copiar</button></li>
+          <li id="block-guide"></li>
+        </ol>
+        <p class="muted small">Dica: dê um apelido aos seus aparelhos antes, pra reconhecer qual é cada MAC. Se o roteador é da operadora, o bloqueio às vezes fica no app dela.</p>
+        <div class="reminder-actions"><button class="primary" id="block-close" type="button">Fechar</button></div>
+      </div>
+    </div>
     <div class="reminder-pop" id="reminder-pop" hidden role="alertdialog" aria-live="assertive">
       <div class="reminder-box">
         <h2 id="reminder-title">🔔 Lembrete</h2>

@@ -13,7 +13,7 @@ import { cancelTimer, startTimer, timerStatus, type Target } from './sleepTimer.
 import * as xm from './xequemate.ts'
 import { tvLg } from './tools/tvlg.ts'
 import { addPackage, apiKey as trackKey, listPackages, refreshPackages, removePackages, startPackages, STATUS_PT, trackUrl } from './packages.ts'
-import { cachedScan, deviceLabel, scanNetwork, setNickname, wakeDevice } from './network.ts'
+import { blockInfo, cachedScan, deviceLabel, scanNetwork, setNickname, wakeDevice } from './network.ts'
 import { savedTv } from './lgtv.ts'
 import { addReminder, briefing, briefingTime, listReminders, parseWhen, removeReminders, setBriefingTime, snooze, startReminders, type Repeat } from './reminders.ts'
 import { teamToday } from './sports.ts'
@@ -173,6 +173,17 @@ async function casaRoute(req: IncomingMessage, res: ServerResponse, url: URL): P
     const { mac } = await readBody(req)
     try {
       return json(res, 200, { text: `Sinal enviado para ${await wakeDevice(String(mac ?? ''))}.` })
+    } catch (e) {
+      return json(res, 400, { error: (e as Error).message })
+    }
+  }
+  if (path === 'rede/bloquear' && req.method === 'POST') {
+    const { mac } = await readBody(req)
+    try {
+      const info = blockInfo(String(mac ?? ''))
+      // Abre a página do roteador no navegador (só pelo PC; o roteador é quem bloqueia).
+      await openUrl(info.routerUrl).catch(() => {})
+      return json(res, 200, info)
     } catch (e) {
       return json(res, 400, { error: (e as Error).message })
     }

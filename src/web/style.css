@@ -964,3 +964,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .marker.city.big { font-size: 12px; font-weight: 600; }
 .marker.muni { font-size: 10px; color: rgba(220, 235, 250, 0.7); }
 .marker.admin::after, .marker.city::after, .marker.muni::after { display: none; }
+
+.net-block:hover { color: var(--danger) !important; }
+.block-box { max-width: 520px; }
+.block-steps { margin: 10px 0 14px; padding-left: 20px; line-height: 1.7; font-size: 14px; }
+.block-steps code { background: #0b1220; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; font-size: 13px; }
+.block-steps a { color: var(--accent); word-break: break-all; }
