@@ -139,7 +139,12 @@
     // Ao aproximar ou afastar, mais ou menos nomes de países.
     world.controls().addEventListener?.('change', onZoom)
     countriesReady = loadCountries()
-    world.pointOfView({ lat: -15, lng: -50, altitude: 2.4 })
+    // Tela estreita (celular): câmera mais longe pra o globo inteiro caber.
+    world.pointOfView({ lat: -15, lng: -50, altitude: window.innerWidth < 600 ? 3.3 : 2.4 })
+    // Celular: painéis recolhidos; tocar no título abre/fecha.
+    for (const [panel, title] of [[$('layers'), $('layers').querySelector('h3')], [$('info'), $('info-title')]]) {
+      title.addEventListener('click', () => panel.classList.toggle('open'))
+    }
     resize()
     window.addEventListener('resize', resize)
     $('globe-msg').textContent = ''
