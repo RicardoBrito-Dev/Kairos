@@ -59,6 +59,8 @@ export class Agent {
     ]
     const tools = TOOLS.map((t) => t.spec)
     const calls = new Map<string, number>()
+    /** Chamadas já feitas neste pedido (nome + argumentos): a mesma de novo não roda. */
+    const done = new Set<string>()
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const reply = await chat(messages, tools)
@@ -75,10 +77,13 @@ export class Agent {
       for (const call of reply.tool_calls) {
         const count = (calls.get(call.function.name) ?? 0) + 1
         calls.set(call.function.name, count)
-        const result =
-          count > MAX_CALLS_PER_TOOL
+        const key = `${call.function.name} ${call.function.arguments}`
+        const result = done.has(key)
+          ? 'Você já fez exatamente esta chamada neste pedido e o resultado está acima. Não repita: responda agora com o que já tem.'
+          : count > MAX_CALLS_PER_TOOL
             ? `Você já usou ${call.function.name} ${MAX_CALLS_PER_TOOL} vezes neste pedido. Não chame de novo: responda agora com o que já tem.`
             : await this.runTool(call.function.name, call.function.arguments)
+        done.add(key)
         messages.push({ role: 'tool', tool_call_id: call.id, content: result })
       }
     }

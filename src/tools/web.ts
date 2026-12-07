@@ -1,7 +1,7 @@
 // Internet: abrir sites e pesquisar.
 
 import { openUrl } from '../os.ts'
-import { text, tool } from './tool.ts'
+import { normalize, text, tool } from './tool.ts'
 
 export const abrirSite = tool(
   'abrir_site',
@@ -25,9 +25,10 @@ export const abrirSite = tool(
 // Pesquisa na internet, sem chave.
 //
 // Os buscadores grátis às vezes bloqueiam programas (devolvem um "prove que é humano").
-// Por isso tenta várias fontes em ordem e usa a primeira que trouxer resultado:
-//   1. DuckDuckGo (versão HTML)   2. DuckDuckGo Lite
-//   3. Google Notícias (RSS)      4. Wikipédia
+// Por isso tenta mais de uma fonte:
+//   1. DuckDuckGo (versão HTML)   2. DuckDuckGo Lite   3. Google Notícias (só se as outras falharem)
+// Junto, sempre lê o trecho mais relevante do artigo da Wikipédia (português, depois inglês):
+// as manchetes sozinhas não trazem o conteúdo, e o artigo traz.
 // ---------------------------------------------------------------------------
 
 interface Result {
@@ -97,50 +98,83 @@ async function googleNews(query: string): Promise<Result[]> {
   })
 }
 
-async function wikipedia(query: string): Promise<Result[]> {
-  const data = JSON.parse(
-    await fetchText(`https://pt.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=4&srsearch=${encodeURIComponent(query)}`)
-  )
-  return (data?.query?.search ?? []).map((r: any) => ({
-    title: `${r.title} (Wikipédia)`,
-    url: `https://pt.wikipedia.org/wiki/${encodeURIComponent(r.title.replace(/ /g, '_'))}`,
-    snippet: stripHtml(r.snippet ?? '')
-  }))
+/** Palavras que importam na busca (sem "o", "de", "quem"...). */
+function keywords(query: string): string[] {
+  const stop = new Set('o a os as de do da dos das e em no na nos nas um uma quem qual quando onde como que por para com the of and in on for who what when is was ultimo ultima'.split(' '))
+  return normalize(query).split(' ').filter((w) => w.length > 1 && !stop.has(w))
 }
 
-const SOURCES: [string, (q: string) => Promise<Result[]>][] = [
-  ['DuckDuckGo', duckHtml],
-  ['DuckDuckGo Lite', duckLite],
-  ['Google Notícias', googleNews],
-  ['Wikipédia', wikipedia]
-]
+/**
+ * Procura o artigo na Wikipédia e devolve os parágrafos que mais batem com a pergunta.
+ * Assim a IA recebe o conteúdo de verdade (ex.: quem ganhou), não só títulos.
+ */
+async function wikipediaPassage(query: string, lang: 'pt' | 'en'): Promise<Result | null> {
+  const api = `https://${lang}.wikipedia.org/w/api.php?format=json&formatversion=2`
+  const found = JSON.parse(await fetchText(`${api}&action=query&list=search&srlimit=1&srsearch=${encodeURIComponent(query)}`))
+  const title: string | undefined = found?.query?.search?.[0]?.title
+  if (!title) return null
+  const page = JSON.parse(await fetchText(`${api}&action=query&prop=extracts&explaintext=1&titles=${encodeURIComponent(title)}`))
+  const full: string = page?.query?.pages?.[0]?.extract ?? ''
+  if (!full) return null
+  const words = keywords(query)
+  const paragraphs = full.split(/\n+/).map((p) => p.trim()).filter((p) => p.length > 40)
+  // O primeiro parágrafo (resumo do artigo) + os que têm mais palavras da pergunta.
+  const scored = paragraphs.map((p, i) => ({ p, i, score: words.filter((w) => normalize(p).includes(w)).length }))
+  const best = scored.slice(1).sort((a, b) => b.score - a.score).slice(0, 3).filter((x) => x.score > 0)
+  const chosen = [scored[0], ...best].filter(Boolean).sort((a, b) => a.i - b.i).map((x) => x.p)
+  return {
+    title: `${title} (Wikipédia ${lang})`,
+    url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`,
+    snippet: chosen.join('\n').slice(0, 1800)
+  }
+}
 
-/** Tenta as fontes em ordem. Devolve os resultados e o que deu errado em cada uma (para depurar). */
-async function search(query: string): Promise<{ results: Result[]; source?: string; problems: string[] }> {
-  const problems: string[] = []
-  for (const [name, source] of SOURCES) {
+async function wikipedia(query: string): Promise<Result | null> {
+  try {
+    return (await wikipediaPassage(query, 'pt')) ?? (await wikipediaPassage(query, 'en'))
+  } catch {
+    return null
+  }
+}
+
+async function firstWorking(sources: [string, (q: string) => Promise<Result[]>][], query: string, problems: string[]) {
+  for (const [name, source] of sources) {
     try {
-      const results = (await source(query)).filter((r) => r.title && /^https?:\/\//.test(r.url)).slice(0, 6)
-      if (results.length) return { results, source: name, problems }
+      const results = (await source(query)).filter((r) => r.title && /^https?:\/\//.test(r.url)).slice(0, 5)
+      if (results.length) return { name, results }
       problems.push(`${name}: nada (talvez bloqueado)`)
     } catch (e) {
       problems.push(`${name}: ${(e as Error).message}`)
     }
   }
-  return { results: [], problems }
+  return null
+}
+
+async function search(query: string): Promise<{ text: string; problems: string[] }> {
+  const problems: string[] = []
+  // A Wikipédia corre em paralelo com os buscadores.
+  const [web, wiki] = await Promise.all([
+    firstWorking([['DuckDuckGo', duckHtml], ['DuckDuckGo Lite', duckLite], ['Google Notícias', googleNews]], query, problems),
+    wikipedia(query)
+  ])
+  const parts: string[] = []
+  if (wiki) parts.push(`Artigo: ${wiki.title} (${wiki.url})\n${wiki.snippet}`)
+  else problems.push('Wikipédia: nada')
+  if (web) parts.push(`Resultados (${web.name}):\n` + web.results.map((r) => `- ${r.title} (${r.url})${r.snippet ? `\n  ${r.snippet}` : ''}`).join('\n'))
+  return { text: parts.join('\n\n'), problems }
 }
 
 export const pesquisarWeb = tool(
   'pesquisar_web',
-  'Pesquisa na internet. Use para fatos recentes, preços, notícias, lançamentos, "quem é", "quando é". Faça no máximo 2 buscas por pergunta.',
-  { consulta: text('O que pesquisar, curto, com as palavras importantes da pergunta') },
+  'Pesquisa na internet. Use para fatos recentes, preços, notícias, lançamentos, "quem é", "quando é". Uma busca por pergunta costuma bastar; nunca repita a mesma consulta.',
+  { consulta: text('O que pesquisar, curto, com as palavras importantes (ex.: "Grammy 2026 álbum do ano")') },
   ['consulta'],
   async ({ consulta }) => {
-    const { results, source, problems } = await search(String(consulta))
-    if (!results.length) {
-      if (process.env.KAIROS_DEBUG) console.log(`  [busca] ${problems.join(' | ')}`)
+    const { text: found, problems } = await search(String(consulta))
+    if (process.env.KAIROS_DEBUG) console.log(`  [busca] ${problems.join(' | ') || 'ok'}`)
+    if (!found) {
       return 'A pesquisa não trouxe resultados agora (os buscadores podem estar bloqueando). NÃO tente de novo: diga ao usuário que a busca falhou e responda só se tiver certeza, avisando que pode estar desatualizado.'
     }
-    return `Resultados (${source}):\n` + results.map((r) => `- ${r.title} (${r.url})\n  ${r.snippet}`).join('\n')
+    return `${found}\n\nResponda com base nisso. Se não tiver a resposta aqui, diga que não encontrou; não repita a mesma busca.`
   }
 )
