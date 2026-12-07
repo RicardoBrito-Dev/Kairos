@@ -25,6 +25,10 @@ export interface Camera {
   snapshot?: string
   lat?: number
   lng?: number
+  /** Player ao vivo ou timelapse (Windy), para a tela grande. */
+  player?: string
+  /** Página da câmera na fonte (crédito). */
+  link?: string
 }
 
 // ---------------------------------------------------------------------------

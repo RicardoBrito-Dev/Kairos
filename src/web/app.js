@@ -223,6 +223,7 @@ const SOON = { dia: 'Dia a dia' }
 /** Abas com código próprio (cada uma liga e desliga suas atualizações). */
 const MODULES = { globo: () => window.KairosGlobe, painel: () => window.KairosPainel, notas: () => window.KairosNotas, cameras: () => window.KairosCameras }
 
+// openTab é global (função no topo do script): o globo também usa, no botão "Abrir na aba Câmeras".
 function openTab(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name))
   const viewName = SOON[name] ? 'soon' : name

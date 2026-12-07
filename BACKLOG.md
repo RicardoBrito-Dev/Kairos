@@ -7,6 +7,8 @@ Ideias combinadas para depois. Marcar `[x]` ao terminar.
 - [ ] **Conta grátis no OpenSky**: criar em opensky-network.org (Account > API client) e colocar
       `OPENSKY_CLIENT_ID` e `OPENSKY_CLIENT_SECRET` no `.env`. Os aviões do mundo passam a
       atualizar a cada 1 min (sem conta: a cada 5 min, 400 créditos por dia).
+- [ ] **Chave grátis do Windy**: criar em api.windy.com/keys (Webcams API) e colocar `WINDY_KEY` no `.env`
+      para as câmeras do mundo todo funcionarem.
 - [ ] **Voz**: o Kairos falar as respostas (vozes pt-BR do Windows) e ouvir pelo microfone
       (Whisper no Groq). Esperando ter microfone.
 - [ ] **Electron**: ícone na bandeja e atalho global (ex.: `Ctrl+Alt+K`) para chamar o Kairos

@@ -17,6 +17,7 @@ import { setUiSink } from './ui.ts'
 import { news, quotes, weather } from './painel.ts'
 import { pcDetails } from './pc.ts'
 import { addUserCamera, allCameras, removeUserCamera } from './cameras.ts'
+import { camsForPlace, camsNear, popularCams } from './windy.ts'
 import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
 import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
 
@@ -189,6 +190,22 @@ const server = createServer(async (req, res) => {
       })
     }
     if (req.method === 'GET' && url.pathname === '/api/pc') return json(res, 200, await pcDetails())
+    if (req.method === 'GET' && url.pathname === '/api/cameras/mundo') {
+      // ?lugar=Paris | ?lat=..&lng=..&raio=.. | nada = as mais vistas
+      try {
+        const place = url.searchParams.get('lugar')?.trim()
+        const lat = Number(url.searchParams.get('lat'))
+        const lng = Number(url.searchParams.get('lng'))
+        const result = place
+          ? await camsForPlace(place)
+          : url.searchParams.has('lat') && Number.isFinite(lat) && Number.isFinite(lng)
+            ? await camsNear(lat, lng, Number(url.searchParams.get('raio')) || 150, 'perto do centro da tela')
+            : await popularCams()
+        return json(res, 200, result)
+      } catch (e) {
+        return json(res, 200, { cameras: [], total: 0, where: '', error: (e as Error).message })
+      }
+    }
     if (req.method === 'GET' && url.pathname === '/api/cameras') return json(res, 200, await allCameras(url.searchParams.has('atualizar')))
     if (req.method === 'POST' && url.pathname === '/api/cameras') {
       const { nome, link, cidade } = await readBody(req)

@@ -21,7 +21,10 @@
   const when = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
   const state = {
-    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false },
+    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false, webcams: false },
+    webcams: [],
+    webcamsInfo: null,
+    webcamsCenter: null,
     countries: [],
     hoverCountry: null,
     countryInfo: {},
@@ -239,6 +242,15 @@
       if (layer === 'terremotos') state.quakes = await api('/api/geo/terremotos')
       if (layer === 'iss') state.iss = await api('/api/geo/iss')
       if (layer === 'eventos_nasa') state.events = await api('/api/geo/eventos_nasa')
+      if (layer === 'webcams') {
+        // De perto: as câmeras em volta do centro da tela; de longe: as mais vistas do mundo.
+        const pov = world?.pointOfView()
+        const near = pov && state.zoomLevel >= 1
+        state.webcamsCenter = near ? { lat: pov.lat, lng: pov.lng } : null
+        const found = await api(near ? `/api/cameras/mundo?lat=${pov.lat}&lng=${pov.lng}&raio=250` : '/api/cameras/mundo')
+        state.webcams = found.cameras ?? []
+        state.webcamsInfo = found
+      }
       if (layer === 'avioes') {
         // Mundo todo: respeita o intervalo do OpenSky (o servidor também guarda).
         if (!state.world || Date.now() - state.worldFetchedAt > (state.world.nextUpdateMs ?? 300_000)) {
@@ -345,6 +357,8 @@
       el.textContent = d.name
     } else if (d.kind === 'country') {
       el.textContent = d.name
+    } else if (d.kind === 'webcam') {
+      el.textContent = '📷'
     }
     return anchor
   }
@@ -386,6 +400,8 @@
         if (c.rank <= maxRank || state.selected === `country:${c.code}`)
           list.push({ key: `name:${c.code || c.name}`, kind: 'country', lat: c.lat, lng: c.lng, alt: 0.008, name: c.name })
     }
+    if (state.layers.webcams)
+      for (const c of state.webcams) list.push({ key: `webcam:${c.id}`, kind: 'webcam', lat: c.lat, lng: c.lng, alt: 0.006, tip: `📷 ${c.name}${c.city ? ` · ${c.city}` : ''}` })
     if (state.layers.iss && state.iss) list.push({ key: 'iss', kind: 'iss', lat: state.iss.lat, lng: state.iss.lng, alt: 0.06, tip: `Estação Espacial · ${state.iss.altitudeKm} km` })
     if (state.marker) list.push({ key: 'place', kind: 'place', ...state.marker, alt: 0.01 })
     return list
@@ -471,6 +487,7 @@
     // Contadores e lista lateral funcionam mesmo sem o globo (sem internet).
     setCount('terremotos', state.quakes.length)
     setCount('eventos_nasa', state.events.length)
+    setCount('webcams', state.webcams.length)
     setCount('avioes', state.world?.list?.length ? state.world.list.length.toLocaleString('pt-BR') : state.planes.length)
     setCount('iss', state.iss ? `${state.iss.altitudeKm} km` : '')
     renderList()
@@ -501,7 +518,7 @@
   function renderList() {
     const list = $('info-list')
     list.innerHTML = ''
-    const order = ['avioes', 'eventos_nasa', 'terremotos']
+    const order = ['webcams', 'avioes', 'eventos_nasa', 'terremotos']
     const shown = state.layers[state.focusLayer] && state.focusLayer !== 'iss' ? state.focusLayer : order.find((l) => state.layers[l])
     const add = (key, badge, title, sub) => {
       const li = document.createElement('li')
@@ -509,7 +526,12 @@
       li.onclick = () => select(key, true)
       list.append(li)
     }
-    if (shown === 'avioes') {
+    if (shown === 'webcams') {
+      const info = state.webcamsInfo
+      $('info-title').textContent = info?.error ? 'Câmeras do mundo' : `Câmeras · ${info?.where ?? ''}`
+      for (const c of state.webcams.slice(0, 40)) add(`webcam:${c.id}`, '📷', c.name, c.city)
+      if (!state.webcams.length) list.innerHTML = `<li><span>${esc(info?.error ?? (info ? 'Nenhuma câmera aqui. Gire o globo e aproxime de outra região.' : 'Buscando câmeras…'))}</span></li>`
+    } else if (shown === 'avioes') {
       $('info-title').textContent = 'Aviões perto do centro da tela'
       const near = nearbyPlanes(2500, 30)
       for (const p of near) add(`plane:${p.id}`, p.distanceKm != null ? `${p.distanceKm}km` : '✈', p.callsign, `${p.altitudeM ? `${p.altitudeM.toLocaleString('pt-BR')} m` : 'no chão'}${p.type ? ` · ${p.type}` : ''}`)
@@ -533,6 +555,10 @@
       const c = state.countries.find((x) => `country:${x.code}` === key)
       return c && { kind: 'country', lat: c.lat, lng: c.lng, data: { ...c, ...(state.countryInfo[c.code] ?? {}) } }
     }
+    if (key.startsWith('webcam:')) {
+      const c = state.webcams.find((x) => `webcam:${x.id}` === key)
+      return c && { kind: 'webcam', lat: c.lat, lng: c.lng, data: c }
+    }
     if (key === 'iss') return state.iss && { kind: 'iss', lat: state.iss.lat, lng: state.iss.lng, data: state.iss }
     const [kind, id] = key.split(':')
     if (kind === 'plane') {
@@ -555,7 +581,13 @@
       box.innerHTML = `<strong>Estação Espacial (ISS)</strong><p>${d.altitudeKm} km de altura · ${d.speedKmh.toLocaleString('pt-BR')} km/h</p><p>Lat ${d.lat.toFixed(2)}, Lon ${d.lng.toFixed(2)} · ${esc(d.visibility)}</p>`
     else if (item.kind === 'eonet')
       box.innerHTML = `<strong>${esc(d.title)}</strong><p>${esc(d.category)} · ${d.date ? when(d.date) : ''}</p>${d.source ? `<a href="${esc(d.source)}" target="_blank" rel="noopener">Fonte</a>` : ''}`
-    else if (item.kind === 'country') {
+    else if (item.kind === 'webcam') {
+      box.innerHTML = `<strong>📷 ${esc(d.name)}</strong><p>${esc(d.city)}</p><img class="webcam-preview" src="${esc(d.snapshot)}" alt="" referrerpolicy="no-referrer"><button class="ghost small" id="webcam-open" type="button">Abrir na aba Câmeras</button>`
+      $('webcam-open').onclick = () => {
+        window.openTab?.('cameras')
+        window.KairosCameras?.handle({ tab: 'cameras', camera: d })
+      }
+    } else if (item.kind === 'country') {
       const n = (x) => x.toLocaleString('pt-BR')
       const rows = [
         d.capital && `Capital: ${esc(d.capital)}`,
@@ -600,8 +632,10 @@
   function followView() {
     clearTimeout(followTimer)
     followTimer = setTimeout(() => {
-      if (!state.layers.avioes || !world) return
+      if (!world) return
       const pov = world.pointOfView()
+      if (state.layers.webcams && pov.altitude <= 1.8 && (!state.webcamsCenter || distKm(state.webcamsCenter, pov) > 200)) refresh('webcams')
+      if (!state.layers.avioes) return
       const c = state.planesCenter
       // Só de perto (de longe, o raio de ~460 km não faz sentido) e se mudou bastante de lugar.
       if (pov.altitude > 1.6 || (c && distKm(c, pov) < 250)) return

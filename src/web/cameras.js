@@ -14,6 +14,10 @@
   let refreshTimer = null
   let listTimer = null
   let enlarged = null
+  /** Câmeras do mundo (Windy): buscadas por lugar, à parte das locais. */
+  let world = null
+  let worldPlace = ''
+  let worldTimer = null
 
   // -------------------------------------------------------------------------
   // Lista
@@ -31,16 +35,40 @@
     renderGrid()
   }
 
+  async function loadWorld(place = worldPlace) {
+    worldPlace = place
+    $('cams-world-input').value = place
+    world = { cameras: [], total: 0, where: '', loading: true }
+    renderGroups()
+    renderGrid()
+    try {
+      const res = await api(`/api/cameras/mundo${place ? `?lugar=${encodeURIComponent(place)}` : ''}`)
+      world = await res.json()
+    } catch (e) {
+      world = { cameras: [], total: 0, where: '', error: e.message }
+    }
+    page = 0
+    renderGroups()
+    renderGrid()
+  }
+
   function current() {
     const q = $('cams-search').value.trim().toLowerCase()
-    const list = groups.filter((g) => group === 'todas' || g.key === group).flatMap((g) => g.cameras.map((c) => ({ ...c, group: g.key })))
+    const list =
+      group === 'mundo'
+        ? (world?.cameras ?? []).map((c) => ({ ...c, group: 'mundo' }))
+        : groups.filter((g) => group === 'todas' || g.key === group).flatMap((g) => g.cameras.map((c) => ({ ...c, group: g.key })))
     return q ? list.filter((c) => `${c.name} ${c.city}`.toLowerCase().includes(q)) : list
   }
 
   function renderGroups() {
     const ul = $('cams-groups')
     const total = groups.reduce((n, g) => n + g.cameras.length, 0)
-    const items = [{ key: 'todas', label: 'Todas', count: total }, ...groups.map((g) => ({ key: g.key, label: g.label, count: g.cameras.length, error: g.error }))]
+    const items = [
+      { key: 'todas', label: 'Todas as locais', count: total },
+      ...groups.map((g) => ({ key: g.key, label: g.label, count: g.cameras.length, error: g.error })),
+      { key: 'mundo', label: '🌎 Mundo', count: world?.total ? world.total.toLocaleString('pt-BR') : '', error: world?.error }
+    ]
     ul.innerHTML = items
       .map((g) => `<li class="${g.key === group ? 'active' : ''}" data-group="${esc(g.key)}"><span>${esc(g.label)}</span><em>${g.count}</em>${g.error ? `<small>${esc(g.error)}</small>` : ''}</li>`)
       .join('')
@@ -49,7 +77,8 @@
         group = li.dataset.group
         page = 0
         renderGroups()
-        renderGrid()
+        if (group === 'mundo' && !world) loadWorld('')
+        else renderGrid()
       }
     })
   }
@@ -85,7 +114,10 @@
     // No mosaico, foto parada que se renova (leve, e o navegador só abre 6 vídeos por site).
     // Ampliada: o vídeo contínuo (MJPEG).
     const still = cam.kind === 'image' ? cam.url : !big && cam.snapshot ? cam.snapshot : null
-    if (still) {
+    if (still && cam.source === 'Windy') {
+      // As imagens do Windy têm um token no link (não dá para mexer) e mudam a cada poucos minutos.
+      img.src = still
+    } else if (still) {
       img.src = bust(still)
       img.dataset.refresh = still
     } else img.src = cam.url
@@ -125,6 +157,8 @@
   function renderGrid() {
     const grid = $('cams-grid')
     stopMedia(grid)
+    $('cams-world').hidden = group !== 'mundo'
+    $('cams-world-where').textContent = group === 'mundo' && world?.where ? `${world.total.toLocaleString('pt-BR')} câmeras ${world.where}` : ''
     const list = current()
     const pages = Math.max(1, Math.ceil(list.length / perPage))
     page = Math.min(page, pages - 1)
@@ -133,7 +167,11 @@
     $('cams-prev').disabled = page === 0
     $('cams-next').disabled = page >= pages - 1
     if (!list.length) {
-      const g = groups.find((x) => x.key === group)
+      const g = group === 'mundo' ? world : groups.find((x) => x.key === group)
+      if (group === 'mundo' && world?.loading) {
+        grid.innerHTML = '<div class="cams-empty">Buscando câmeras…</div>'
+        return
+      }
       grid.innerHTML = `<div class="cams-empty">${g?.error ? `Não consegui carregar a lista: ${esc(g.error)}<br><button class="ghost small-btn" id="cams-retry" type="button">Tentar de novo</button>` : group === 'minhas' ? 'Você ainda não adicionou câmeras. Cole um link no formulário ao lado.' : 'Nenhuma câmera encontrada.'}</div>`
       const retry = $('cams-retry')
       if (retry)
@@ -188,8 +226,15 @@
     enlarged = cam
     const box = $('cam-big')
     stopMedia($('cam-big-media'))
-    $('cam-big-media').append(media(cam, true))
-    $('cam-big-title').innerHTML = `${esc(cam.name)}${cam.city ? ` <small>${esc(cam.city)} · ${esc(cam.source)}</small>` : ` <small>${esc(cam.source)}</small>`}`
+    if (cam.player) {
+      // Windy: o player deles (ao vivo quando a câmera tem, senão o timelapse do dia).
+      const f = document.createElement('iframe')
+      f.src = cam.player
+      f.allow = 'autoplay; fullscreen'
+      $('cam-big-media').append(f)
+    } else $('cam-big-media').append(media(cam, true))
+    const credit = cam.link ? ` · <a href="${esc(cam.link)}" target="_blank" rel="noopener">ver no ${esc(cam.source)}</a>` : ''
+    $('cam-big-title').innerHTML = `${esc(cam.name)} <small>${cam.city ? `${esc(cam.city)} · ` : ''}${esc(cam.source)}${credit}</small>`
     box.hidden = false
   }
 
@@ -226,6 +271,11 @@
     renderGrid()
   }
 
+  $('cams-world').addEventListener('submit', (e) => {
+    e.preventDefault()
+    loadWorld($('cams-world-input').value.trim())
+  })
+
   $('cams-add').addEventListener('submit', async (e) => {
     e.preventDefault()
     const form = e.target
@@ -258,25 +308,33 @@
       refreshTimer = setInterval(() => active && refreshStills(), 4000)
       // A senha do vídeo da Censanet muda: relê a lista a cada 9 min.
       listTimer = setInterval(() => active && load(), 9 * 60_000)
+      // Os links das imagens do Windy vencem em 10 min: renova a busca antes.
+      clearInterval(worldTimer)
+      worldTimer = setInterval(() => active && group === 'mundo' && world && !enlarged && loadWorld(), 8 * 60_000)
     },
     deactivate() {
       active = false
       clearInterval(refreshTimer)
       clearInterval(listTimer)
+      clearInterval(worldTimer)
       closeBig()
       stopMedia($('cams-grid'))
     },
     /** Pedido vindo do Kairos (ferramenta cameras). */
     async handle(event) {
       if (!groups.length) await load()
-      if (event.group) {
+      if (event.group === 'mundo') {
+        group = 'mundo'
+        await loadWorld(event.place ?? '')
+      } else if (event.group) {
         group = event.group
         page = 0
         renderGroups()
         renderGrid()
       }
-      if (event.open) {
-        const cam = groups.flatMap((g) => g.cameras).find((c) => c.id === event.open)
+      if (event.camera) enlarge(event.camera)
+      else if (event.open) {
+        const cam = groups.flatMap((g) => g.cameras).concat(world?.cameras ?? []).find((c) => c.id === event.open)
         if (cam) enlarge(cam)
       }
     }
