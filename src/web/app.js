@@ -19,6 +19,7 @@ const STEP_LABELS = {
   previsao_do_tempo: 'Consultando o clima',
   globo: 'Olhando o globo',
   cotacoes: 'Vendo as cotações',
+  radio: 'Procurando a rádio',
   mapa_do_tempo: 'Abrindo o mapa do tempo',
   cameras: 'Abrindo as câmeras',
   ultimas_noticias: 'Lendo as notícias',
@@ -38,7 +39,7 @@ const STEP_LABELS = {
 
 function stepLabel(tool, args) {
   const label = STEP_LABELS[tool] ?? tool
-  const detail = (args.acao && args.alvo ? `${args.acao}: ${args.alvo}` : null) ?? args.consulta ?? args.cidade ?? args.nome ?? args.titulo ?? args.url ?? args.fato ?? args.assunto ?? args.acao ?? args.alvo ?? ''
+  const detail = (args.acao && (args.alvo || args.busca) ? `${args.acao}: ${args.alvo ?? args.busca}` : null) ?? args.consulta ?? args.cidade ?? args.nome ?? args.titulo ?? args.url ?? args.fato ?? args.assunto ?? args.acao ?? args.alvo ?? args.busca ?? ''
   return detail ? `${label}: ${detail}` : label
 }
 
@@ -294,6 +295,9 @@ events.onmessage = (e) => {
     // Uma ferramenta pediu para mostrar algo (ex.: globo nos terremotos).
     // switch: false = só atualiza a aba, sem trocar (ex.: cotação pedida no meio da conversa).
     if (event.switch === false) return window.KairosPainel?.refresh()
+    if (event.player === 'stop') window.KairosRadio?.stop()
+    if (event.radio) window.KairosRadio?.play(event.radio)
+    if (!event.tab) return
     openTab(event.tab)
     if (event.tab === 'globo') window.KairosGlobe?.handle(event)
     if (event.tab === 'cameras') window.KairosCameras?.handle(event)

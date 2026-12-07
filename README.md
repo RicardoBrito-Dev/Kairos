@@ -48,9 +48,12 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 | Estação Espacial | wheretheiss.at | "onde está a ISS agora?" |
 | Eventos naturais | NASA EONET | "tem queimada no Brasil?", "algum vulcão ativo?" |
 | Aviões do mundo todo | OpenSky (mundo) + adsb.lol / airplanes.live / adsb.fi (região, ao vivo) | "quais aviões estão passando aqui perto?" |
+| Rádios do mundo | Radio Browser (sem chave) | "toca uma rádio de jazz", "rádio do Japão", "toca jazz em Paris", "para a rádio" |
 | Países | Natural Earth + REST Countries | "mostra o Japão no globo" (contorno, nome em português e ficha) |
 
 Funciona por clique (camadas à esquerda, lista à direita, clique para voar até o ponto) e por comando: o Kairos abre a aba e leva a câmera até o lugar. O globo usa a biblioteca globe.gl, carregada da internet; sem internet, as listas continuam funcionando. Para os aviões, ponha sua cidade em `KAIROS_CITY` no `.env`. De longe os aviões do mundo aparecem como pontinhos (atualizam a cada 5 min sem conta no OpenSky, ou a cada 1 min com `OPENSKY_CLIENT_ID`/`OPENSKY_CLIENT_SECRET`); de perto viram desenhos e andam pela velocidade e rumo de cada um.
+
+**Rádios.** Camada "Rádios" no globo (~12 mil rádios com localização; pontinhos de longe, 📻 de perto). Clicou, tocou: o player fica na lateral, com pausar, volume e parar, e continua tocando ao trocar de aba. A lista com localização é baixada uma vez por dia e guardada em `%APPDATA%\kairos\radios.json`.
 
 **Abas, etapa 2: Painel do dia e Notas.**
 

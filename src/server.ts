@@ -19,6 +19,7 @@ import { pcDetails } from './pc.ts'
 import { addUserCamera, allCameras, removeUserCamera } from './cameras.ts'
 import { camsForPlace, camsNear, popularCams } from './windy.ts'
 import { liveCams, youtubeKey } from './youtube.ts'
+import { clickRadio, radioById, radiosCompact, searchRadios } from './radios.ts'
 import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
 import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
 
@@ -191,6 +192,24 @@ const server = createServer(async (req, res) => {
       })
     }
     if (req.method === 'GET' && url.pathname === '/api/pc') return json(res, 200, await pcDetails())
+    if (req.method === 'GET' && url.pathname === '/api/radios') {
+      try {
+        return json(res, 200, await radiosCompact())
+      } catch (e) {
+        return json(res, 502, { error: (e as Error).message })
+      }
+    }
+    if (req.method === 'GET' && url.pathname === '/api/radios/uma') {
+      const r = await radioById(url.searchParams.get('id') ?? '').catch(() => null)
+      return r ? json(res, 200, r) : json(res, 404, { error: 'rádio não encontrada' })
+    }
+    if (req.method === 'GET' && url.pathname === '/api/radios/busca') {
+      return json(res, 200, await searchRadios(url.searchParams.get('q') ?? '', url.searchParams.get('pais') ?? '').catch(() => []))
+    }
+    if (req.method === 'POST' && url.pathname === '/api/radios/tocar') {
+      const { id } = await readBody(req)
+      return json(res, 200, { url: await clickRadio(String(id ?? '')) })
+    }
     if (req.method === 'GET' && url.pathname === '/api/cameras/mundo') {
       // ?lugar=Paris | ?lat=..&lng=..&raio=.. | nada = as mais vistas
       try {

@@ -10,6 +10,7 @@ import { anotar, buscarNotas } from './notas.ts'
 import { esquecer, lembrar, oQueSei } from './memoria.ts'
 import { globo } from './globo.ts'
 import { cameras } from './cameras.ts'
+import { radio } from './radio.ts'
 import { cotacoes, ultimasNoticias } from './painel.ts'
 import { mapaDoTempo } from './mapaTempo.ts'
 import { energia, executarPowershell, statusDoPc } from './sistema.ts'
@@ -19,6 +20,7 @@ export const TOOLS: Tool[] = [
   previsaoDoTempo,
   globo,
   cameras,
+  radio,
   cotacoes,
   mapaDoTempo,
   ultimasNoticias,

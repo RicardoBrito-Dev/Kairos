@@ -21,7 +21,11 @@
   const when = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
   const state = {
-    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false, webcams: false },
+    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false, webcams: false, radios: false },
+    /** Rádios com localização: [id, nome, lat, lng, país]. */
+    radios: [],
+    radiosError: '',
+    playingRadio: null,
     webcams: [],
     webcamsInfo: null,
     webcamsCenter: null,
@@ -191,6 +195,14 @@
     world.polygonCapColor(world.polygonCapColor()).polygonAltitude(world.polygonAltitude()).polygonStrokeColor(world.polygonStrokeColor())
   }
 
+  /** Depois de um voo automático (comando ou clique na lista), a câmera muda sem o evento de arrastar. */
+  function afterFly(ms = 1300) {
+    setTimeout(() => {
+      onZoom()
+      followView()
+    }, ms + 100)
+  }
+
   let zoomTimer = null
   function onZoom() {
     clearTimeout(zoomTimer)
@@ -215,6 +227,7 @@
     if (fly && f && world) {
       world.controls().autoRotate = false
       world.pointOfView({ lat: f.lat, lng: f.lng, altitude: 1.4 }, 1200)
+      afterFly(1200)
     }
     renderDetail(state.selected)
     if (!state.countryInfo[code]) {
@@ -242,6 +255,15 @@
       if (layer === 'terremotos') state.quakes = await api('/api/geo/terremotos')
       if (layer === 'iss') state.iss = await api('/api/geo/iss')
       if (layer === 'eventos_nasa') state.events = await api('/api/geo/eventos_nasa')
+      if (layer === 'radios' && !state.radios.length) {
+        try {
+          state.radios = await api('/api/radios')
+          state.radiosError = ''
+        } catch (e) {
+          state.radiosError = e.message
+        }
+        dotsKey = ''
+      }
       if (layer === 'webcams') {
         // De perto: as câmeras em volta do centro da tela; de longe: as mais vistas do mundo.
         const pov = world?.pointOfView()
@@ -359,6 +381,9 @@
       el.textContent = d.name
     } else if (d.kind === 'webcam') {
       el.textContent = '📷'
+    } else if (d.kind === 'radio') {
+      el.textContent = '📻'
+      el.classList.toggle('playing', Boolean(d.playing))
     }
     return anchor
   }
@@ -399,6 +424,19 @@
       for (const c of state.countries)
         if (c.rank <= maxRank || state.selected === `country:${c.code}`)
           list.push({ key: `name:${c.code || c.name}`, kind: 'country', lat: c.lat, lng: c.lng, alt: 0.008, name: c.name })
+    }
+    if (state.layers.radios && state.zoomLevel >= 1) {
+      const c = viewCenter()
+      const maxKm = state.zoomLevel === 2 ? 500 : 1300
+      const near = []
+      for (const r of state.radios) {
+        if (Math.abs(r[2] - c.lat) > maxKm / 100) continue
+        const d = distKm(c, { lat: r[2], lng: r[3] })
+        if (d <= maxKm) near.push([d, r])
+      }
+      near.sort((a, b) => a[0] - b[0])
+      for (const [, r] of near.slice(0, state.zoomLevel === 2 ? 200 : 80))
+        list.push({ key: `radio:${r[0]}`, kind: 'radio', lat: r[2], lng: r[3], alt: 0.004, tip: `📻 ${r[1]}`, playing: state.playingRadio === r[0] })
     }
     if (state.layers.webcams)
       for (const c of state.webcams) list.push({ key: `webcam:${c.id}`, kind: 'webcam', lat: c.lat, lng: c.lng, alt: 0.006, tip: `📷 ${c.name}${c.city ? ` · ${c.city}` : ''}` })
@@ -454,11 +492,14 @@
   function updateDots(force) {
     if (!world) return
     const show = state.layers.avioes && state.zoomLevel < 2
-    const key = `${show}-${state.zoomLevel}-${state.world?.at}-${state.planes.length}`
+    const radios = state.layers.radios && state.zoomLevel < 2
+    const key = `${show}-${radios}-${state.zoomLevel}-${state.world?.at}-${state.planes.length}-${state.radios.length}`
     if (!force && key === dotsKey && Date.now() - dotsAt < 30_000) return
     dotsKey = key
     dotsAt = Date.now()
-    world.pointsData(show ? [...allPlanes().values()].map((p) => ({ lat: p.lat, lng: p.lng, color: planeColor(p) })) : [])
+    const dots = show ? [...allPlanes().values()].map((p) => ({ lat: p.lat, lng: p.lng, color: planeColor(p) })) : []
+    if (radios) for (const r of state.radios) dots.push({ lat: r[2], lng: r[3], color: '#ff78c8' })
+    world.pointsData(dots)
   }
 
   function renderPlanesHint() {
@@ -488,6 +529,7 @@
     setCount('terremotos', state.quakes.length)
     setCount('eventos_nasa', state.events.length)
     setCount('webcams', state.webcams.length)
+    setCount('radios', state.radios.length ? state.radios.length.toLocaleString('pt-BR') : 0)
     setCount('avioes', state.world?.list?.length ? state.world.list.length.toLocaleString('pt-BR') : state.planes.length)
     setCount('iss', state.iss ? `${state.iss.altitudeKm} km` : '')
     renderList()
@@ -518,7 +560,7 @@
   function renderList() {
     const list = $('info-list')
     list.innerHTML = ''
-    const order = ['webcams', 'avioes', 'eventos_nasa', 'terremotos']
+    const order = ['radios', 'webcams', 'avioes', 'eventos_nasa', 'terremotos']
     const shown = state.layers[state.focusLayer] && state.focusLayer !== 'iss' ? state.focusLayer : order.find((l) => state.layers[l])
     const add = (key, badge, title, sub) => {
       const li = document.createElement('li')
@@ -526,7 +568,13 @@
       li.onclick = () => select(key, true)
       list.append(li)
     }
-    if (shown === 'webcams') {
+    if (shown === 'radios') {
+      $('info-title').textContent = state.zoomLevel >= 1 ? 'Rádios perto do centro da tela' : 'Rádios mais ouvidas do mundo'
+      const c = viewCenter()
+      const items = state.zoomLevel >= 1 ? state.radios.map((r) => [distKm(c, { lat: r[2], lng: r[3] }), r]).sort((a, b) => a[0] - b[0]).slice(0, 40) : state.radios.slice(0, 40).map((r) => [null, r])
+      for (const [d, r] of items) add(`radio:${r[0]}`, d == null ? r[4] || '📻' : `${Math.round(d)}km`, r[1], r[4])
+      if (!state.radios.length) list.innerHTML = `<li><span>${esc(state.radiosError || 'Carregando as rádios…')}</span></li>`
+    } else if (shown === 'webcams') {
       const info = state.webcamsInfo
       $('info-title').textContent = info?.error ? 'Câmeras do mundo' : `Câmeras · ${info?.where ?? ''}`
       for (const c of state.webcams.slice(0, 40)) add(`webcam:${c.id}`, '📷', c.name, c.city)
@@ -555,6 +603,10 @@
       const c = state.countries.find((x) => `country:${x.code}` === key)
       return c && { kind: 'country', lat: c.lat, lng: c.lng, data: { ...c, ...(state.countryInfo[c.code] ?? {}) } }
     }
+    if (key.startsWith('radio:')) {
+      const r = state.radios.find((x) => `radio:${x[0]}` === key)
+      return r && { kind: 'radio', lat: r[2], lng: r[3], data: { id: r[0], name: r[1], ...(state.radioInfo?.[r[0]] ?? {}) } }
+    }
     if (key.startsWith('webcam:')) {
       const c = state.webcams.find((x) => `webcam:${x.id}` === key)
       return c && { kind: 'webcam', lat: c.lat, lng: c.lng, data: c }
@@ -581,7 +633,11 @@
       box.innerHTML = `<strong>Estação Espacial (ISS)</strong><p>${d.altitudeKm} km de altura · ${d.speedKmh.toLocaleString('pt-BR')} km/h</p><p>Lat ${d.lat.toFixed(2)}, Lon ${d.lng.toFixed(2)} · ${esc(d.visibility)}</p>`
     else if (item.kind === 'eonet')
       box.innerHTML = `<strong>${esc(d.title)}</strong><p>${esc(d.category)} · ${d.date ? when(d.date) : ''}</p>${d.source ? `<a href="${esc(d.source)}" target="_blank" rel="noopener">Fonte</a>` : ''}`
-    else if (item.kind === 'webcam') {
+    else if (item.kind === 'radio') {
+      const playing = state.playingRadio === d.id
+      box.innerHTML = `<strong>📻 ${esc(d.name)}</strong>${d.country ? `<p>${esc([d.state, d.country].filter(Boolean).join(', '))}</p>` : ''}${d.tags ? `<p>${esc(d.tags)}</p>` : ''}${d.codec ? `<p>${esc(d.codec)}${d.bitrate ? ` · ${d.bitrate} kbps` : ''}</p>` : ''}<button class="ghost small" id="radio-play" type="button">${playing ? '■ Parar' : '▶ Tocar'}</button>`
+      $('radio-play').onclick = () => (playing ? window.KairosRadio?.stop() : playRadio(d.id))
+    } else if (item.kind === 'webcam') {
       box.innerHTML = `<strong>📷 ${esc(d.name)}</strong><p>${esc(d.city)}</p><img class="webcam-preview" src="${esc(d.snapshot)}" alt="" referrerpolicy="no-referrer"><button class="ghost small" id="webcam-open" type="button">Abrir na aba Câmeras</button>`
       $('webcam-open').onclick = () => {
         window.openTab?.('cameras')
@@ -602,7 +658,30 @@
       box.innerHTML = `<strong>${esc(d.callsign)}</strong><p>${d.type ? esc(d.type) + ' · ' : ''}${d.altitudeM ? `${d.altitudeM.toLocaleString('pt-BR')} m` : 'no chão'}${d.speedKmh ? ` · ${d.speedKmh} km/h` : ''}${d.heading != null ? ` · rumo ${d.heading}°` : ''}</p>${d.distanceKm != null ? `<p>${d.distanceKm} km de distância</p>` : ''}`
   }
 
+  /** Busca a ficha completa da rádio e toca no player da lateral. */
+  async function playRadio(id) {
+    state.radioInfo ??= {}
+    if (!state.radioInfo[id]) state.radioInfo[id] = await api(`/api/radios/uma?id=${encodeURIComponent(id)}`).catch(() => null)
+    const r = state.radioInfo[id]
+    if (r) window.KairosRadio?.play(r)
+    if (state.selected === `radio:${id}`) renderDetail(state.selected)
+  }
+
+  // Quando o player troca de rádio (clique, comando ou parar), o ícone que pulsa acompanha.
+  window.addEventListener('kairos-radio', (e) => {
+    state.playingRadio = e.detail?.id ?? null
+    if (e.detail) {
+      state.radioInfo ??= {}
+      state.radioInfo[e.detail.id] = e.detail
+      // A ficha da direita passa a ser a da rádio que está tocando (sem tocar de novo).
+      if (state.radios.some((r) => r[0] === e.detail.id)) state.selected = `radio:${e.detail.id}`
+    }
+    if (world) world.htmlElementsData(currentMarkers())
+    if (state.selected?.startsWith('radio:')) renderDetail(state.selected)
+  })
+
   function select(key, fly) {
+    if (key.startsWith('radio:') && state.selected !== key) playRadio(key.slice(6))
     const before = state.selected
     state.selected = key
     elements.get(before)?.firstChild?.classList.remove('selected')
@@ -612,6 +691,7 @@
     if (fly && item && world) {
       world.controls().autoRotate = false
       world.pointOfView({ lat: item.lat, lng: item.lng, altitude: item.kind === 'plane' ? 0.3 : 1.6 }, 1200)
+      afterFly(1200)
     }
   }
 
@@ -691,6 +771,11 @@
     },
     /** Pedido vindo do Kairos (ferramenta globo). */
     async handle(event) {
+      if (event.radio) {
+        setLayer('radios', true)
+        state.focusLayer = 'radios'
+        await refresh('radios')
+      }
       if (event.layer) {
         setLayer(event.layer, true)
         state.focusLayer = event.layer
@@ -709,6 +794,7 @@
       if (event.focus && world) {
         world.controls().autoRotate = false
         world.pointOfView(event.focus, 1500)
+        afterFly(1500)
       }
     }
   }

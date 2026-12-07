@@ -33,6 +33,7 @@ function systemPrompt(): string {
     'Se o usuário recusar uma ação, não tente de novo de outro jeito.',
     'Para informação da internet: pesquisar_web e, se faltar o detalhe, ler_pagina num dos links. Se mesmo assim não achar, diga que não encontrou; nunca invente arquivos, caminhos ou comandos.',
     'Terremotos, Estação Espacial (ISS), queimadas/tempestades/vulcões (eventos da NASA), aviões no céu ou "mostra tal lugar no globo": use globo, nunca pesquisar_web.',
+    'Rádio ("toca uma rádio de jazz", "rádio do Japão", "para a rádio"): radio.',
     'Câmeras ao vivo ("abre as câmeras", "mostra a Pelinca"): cameras.',
     'Dólar, euro, bitcoin: cotacoes. Notícias e manchetes: ultimas_noticias (antes de pesquisar_web).',
     `As notas ficam em ${notesDir()}.`,
