@@ -4,6 +4,7 @@
 // token aleatório que só a página do Kairos conhece. Sem isso, qualquer site aberto no
 // navegador poderia mandar comandos para o Kairos.
 
+import * as content from './trends.ts'
 import { describeRoutine, listRoutines, removeRoutine, runRoutine, startRoutines } from './routines.ts'
 import { cancelTimer, startTimer, timerStatus, type Target } from './sleepTimer.ts'
 import * as xm from './xequemate.ts'
@@ -508,6 +509,32 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
     }
     if (url.pathname.startsWith('/api/casa/')) return await casaRoute(req, res, url)
     if (url.pathname.startsWith('/api/xm')) return await xmRoute(req, res, url)
+    if (url.pathname.startsWith('/api/conteudo')) {
+      const path = url.pathname.replace(/^\/api\/conteudo\/?/, '')
+      try {
+        if (path === '' && req.method === 'GET') return json(res, 200, content.loadContent())
+        if (path === 'temas' && req.method === 'POST') {
+          const b = await readBody(req)
+          return json(res, 200, content.setTopics(Array.isArray(b.temas) ? b.temas : [], typeof b.sobre === 'string' ? b.sobre : undefined))
+        }
+        if (path === 'analisar' && req.method === 'POST') {
+          const b = await readBody(req)
+          const store = content.loadContent()
+          const days = Number(b.dias) === 7 ? 7 : 30
+          const { videos, errors } = await content.trends(store.topics, days)
+          const a = videos.length ? await content.analyze(videos, store.about, String(b.foco ?? '')) : { formats: [], ideas: [], summary: '' }
+          return json(res, 200, { videos: videos.slice(0, 40), errors, ...a, days })
+        }
+        if (path === 'ideias' && req.method === 'POST') {
+          const b = await readBody(req)
+          return json(res, 200, content.saveIdeaC({ kind: String(b.kind ?? ''), title: String(b.title ?? '').slice(0, 120), hook: String(b.hook ?? '').slice(0, 300), script: (Array.isArray(b.script) ? b.script : []).slice(0, 8).map(String), caption: String(b.caption ?? '').slice(0, 600), platform: String(b.platform ?? '').slice(0, 60), basedOn: String(b.basedOn ?? '').slice(0, 80) }))
+        }
+        if (path === 'ideias' && req.method === 'DELETE') return json(res, 200, { ok: content.removeIdeaC(url.searchParams.get('id') ?? '') })
+      } catch (e) {
+        return json(res, 502, { error: (e as Error).message })
+      }
+      return json(res, 404, { error: 'rota desconhecida' })
+    }
     if (url.pathname === '/api/rotinas' && req.method === 'GET') return json(res, 200, listRoutines().map((r) => ({ ...r, text: describeRoutine(r) })))
     if (url.pathname === '/api/rotinas' && req.method === 'DELETE') {
       const r = listRoutines().find((x) => x.id === url.searchParams.get('id'))

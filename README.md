@@ -105,7 +105,9 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 
 **Timer de dormir.** "Desliga a TV e o PC em 40 minutos", "para a rádio em meia hora", ou os botões 15/30/45/60/90 min na aba Casa. Avisa 1 minuto antes, com botão para cancelar. O PC suspende (ou desliga, se você escolher). Se o Kairos for fechado, o timer some junto.
 
-**Aba Xeque Mate.** A marca: pedidos (cliente, o que pediu, valor, status e se já pagou), estoque por modelo/cor/tamanho com + e −, resumo do mês (vendido, a receber, o que está acabando), ideias de estampa geradas pela IA (salve as boas na ☆) e legendas com hashtags para os posts. Pelo chat: "anota um pedido do Lucas: 2 Rei Caído preta G, 179,80", "vendi 2 G da Rei Caído", "me dá ideias de estampa sobre xadrez de rua", "faz uma legenda pro lançamento da Rei Caído". Fica em `%APPDATA%\kairos\xequemate.json`.
+**Aba Conteúdo.** O que está dando mais visualização no seu nicho e ideias pra você postar. Você escolhe os temas (ex.: "beat boombap", "g-funk beat", "produção musical ableton") e escreve um "sobre você"; o Kairos pega os vídeos e Shorts mais vistos dos últimos 7 ou 30 dias no YouTube, mostra os **formatos que mais dão views** (cookup, sample flip, antes e depois…) e cria **ideias de reels, shorts, posts e carrosséis** com gancho, roteiro e legenda. Salve as boas na ☆. No chat: "o que está dando view no meu nicho?", "me dá ideias de reels pra vender beats". Os números vêm do YouTube porque Instagram e TikTok não liberam esses dados de graça. Com `YOUTUBE_KEY` no `.env` usa a API oficial (mais precisa); sem ela, lê a página de busca.
+
+**Xeque Mate (pelo chat).** Pedidos, estoque, ideias de estampa e legendas continuam funcionando pelo chat ("anota um pedido do Lucas…", "vendi 2 G da Rei Caído"). Ficam em `%APPDATA%\kairos\xequemate.json`.
 
 **Abas, etapa 2: Painel do dia e Notas.**
 
@@ -195,7 +197,7 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 3. ~~Memória~~ (feito)
 4. Voz: ouvir (Whisper no Groq) e falar
 5. ~~Interface~~ (feito; Electron com bandeja e atalho global fica para depois)
-6. Abas: ~~Globo~~ · ~~Painel do dia e Notas~~ · ~~Câmeras ao vivo~~ · ~~TV~~ (feito) · ~~Xeque Mate~~ · Dia a dia (música, canal)
+6. Abas: ~~Globo~~ · ~~Painel do dia e Notas~~ · ~~Câmeras ao vivo~~ · ~~TV~~ (feito) · ~~Conteúdo~~ · Dia a dia (música, canal)
 7. Voz e Electron (bandeja e atalho global)
 
 ## Créditos

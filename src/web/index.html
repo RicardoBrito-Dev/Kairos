@@ -69,7 +69,7 @@
           <button class="tab" data-tab="notas" role="tab">Notas</button>
           <button class="tab" data-tab="tv" role="tab">TV</button>
           <button class="tab" data-tab="casa" role="tab">Casa</button>
-          <button class="tab" data-tab="xm" role="tab">Xeque Mate</button>
+          <button class="tab" data-tab="conteudo" role="tab">Conteúdo</button>
         </nav>
 
         <div class="view active" data-view="conversa">
@@ -367,52 +367,45 @@
           </div>
         </div>
 
-        <div class="view" data-view="xm">
-          <div class="painel xm" id="xm">
+        <div class="view" data-view="conteudo">
+          <div class="painel conteudo" id="conteudo">
             <header class="painel-head">
               <div>
-                <h2>Xeque Mate</h2>
-                <p id="xm-summary">Carregando…</p>
+                <h2>Conteúdo</h2>
+                <p>O que está dando mais visualização no seu nicho, e ideias pra você postar.</p>
               </div>
             </header>
             <div class="cards">
-              <section class="card xm-orders" id="xm-orders">
-                <div class="card-top"><h3>Pedidos</h3><label class="muted small"><input type="checkbox" id="xm-show-done" /> mostrar entregues</label></div>
-                <ul class="xm-list" id="xm-order-list"></ul>
-                <form class="xm-form" id="xm-order-form">
-                  <input id="xm-o-client" type="text" placeholder="Cliente" required />
-                  <input id="xm-o-items" type="text" placeholder="O que pediu (ex.: 2 Rei Caído preta G)" required />
-                  <input id="xm-o-value" type="text" inputmode="decimal" placeholder="Valor (R$)" />
-                  <label class="rem-alarm"><input id="xm-o-paid" type="checkbox" /> pago</label>
-                  <button class="ghost small-btn" type="submit">Adicionar pedido</button>
-                </form>
+              <section class="card ct-setup">
+                <h3>Seus temas</h3>
+                <div class="ct-chips" id="ct-chips"></div>
+                <form class="remote-form" id="ct-topic-form"><input id="ct-topic" type="text" maxlength="60" placeholder="Adicionar tema (ex.: g-funk beat, boombap dark…)" /><button class="ghost small-btn" type="submit">+ Tema</button></form>
+                <h3 class="xm-sub">Sobre você</h3>
+                <textarea id="ct-about" rows="3" maxlength="800" placeholder="Ex.: produtor de beats boombap e G-funk no Ableton, faço beats pra MCs, tenho um canal de cortes de games…"></textarea>
+                <div class="ct-run">
+                  <select id="ct-days"><option value="30">Últimos 30 dias</option><option value="7">Últimos 7 dias</option></select>
+                  <input id="ct-focus" type="text" placeholder="Foco (opcional): ex. reels pra vender beats" />
+                  <button class="primary" id="ct-go" type="button">🔎 Analisar</button>
+                </div>
+                <p class="muted small" id="ct-status">Os números vêm do YouTube (vídeos e Shorts). Instagram e TikTok não liberam esses números de graça, mas o que bomba no YouTube costuma bombar nos Reels e no TikTok também.</p>
               </section>
-              <section class="card xm-stock" id="xm-stock">
-                <h3>Estoque</h3>
-                <div class="xm-table-wrap"><table class="xm-table" id="xm-stock-table"></table></div>
-                <form class="xm-form" id="xm-stock-form">
-                  <input id="xm-s-model" type="text" placeholder="Modelo (ex.: Rei Caído)" required />
-                  <input id="xm-s-color" type="text" placeholder="Cor" />
-                  <input id="xm-s-price" type="text" inputmode="decimal" placeholder="Preço (R$)" />
-                  <button class="ghost small-btn" type="submit">Novo modelo</button>
-                </form>
+              <section class="card ct-formats" id="ct-formats-card" hidden>
+                <h3>Formatos que mais dão views</h3>
+                <p id="ct-summary"></p>
+                <ol class="ct-formats" id="ct-formats"></ol>
               </section>
-              <section class="card xm-ideas" id="xm-ideas">
-                <h3>Ideias de estampa</h3>
-                <form class="remote-form" id="xm-idea-form"><input id="xm-idea-theme" type="text" placeholder="Tema (ex.: rei caído, boombap, quebrada, xadrez de rua…)" /><button class="ghost small-btn" type="submit">✨ Gerar</button></form>
-                <div class="xm-idea-grid" id="xm-idea-new"></div>
-                <h3 class="xm-sub">Salvas</h3>
-                <div class="xm-idea-grid" id="xm-idea-saved"></div>
+              <section class="card ct-ideas" id="ct-ideas-card" hidden>
+                <h3>Ideias pra você</h3>
+                <div class="ct-idea-grid" id="ct-ideas"></div>
               </section>
-              <section class="card xm-caption" id="xm-caption">
-                <h3>Legenda pra post</h3>
-                <form class="xm-form" id="xm-cap-form">
-                  <input id="xm-cap-product" type="text" placeholder="Produto ou assunto (ex.: lançamento da Rei Caído, preta, só 20 peças)" required />
-                  <select id="xm-cap-tone"><option value="de rua">De rua</option><option value="confiante e direto">Confiante</option><option value="engraçado">Engraçado</option><option value="poético, estilo letra de rap">Poético</option></select>
-                  <button class="ghost small-btn" type="submit">✍️ Escrever</button>
-                </form>
-                <textarea id="xm-cap-out" rows="8" placeholder="A legenda aparece aqui."></textarea>
-                <button class="ghost small-btn" id="xm-cap-copy" type="button">Copiar</button>
+              <section class="card ct-top" id="ct-top-card" hidden>
+                <h3>Mais vistos do período</h3>
+                <div class="seg" id="ct-filter"><button data-f="all" class="on">Tudo</button><button data-f="short">Shorts</button><button data-f="long">Vídeos</button></div>
+                <ul class="ct-videos" id="ct-videos"></ul>
+              </section>
+              <section class="card ct-saved">
+                <h3>Ideias salvas</h3>
+                <div class="ct-idea-grid" id="ct-saved"></div>
               </section>
             </div>
           </div>
@@ -491,7 +484,7 @@
     <script src="cameras.js"></script>
     <script src="tv.js"></script>
     <script src="casa.js"></script>
-    <script src="xm.js"></script>
+    <script src="conteudo.js"></script>
     <script src="celular.js"></script>
   </body>
 </html>

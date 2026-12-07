@@ -24,6 +24,7 @@ import { encomendas, redeDeCasa } from './casa.ts'
 import { renomearArquivos, resumirVideo, samples } from './producao.ts'
 import { rotinas, timerDeDormir } from './rotinas.ts'
 import { xequeMate } from './xm.ts'
+import { conteudo } from './conteudo.ts'
 
 export const TOOLS: Tool[] = [
   dataEHora,
@@ -35,6 +36,7 @@ export const TOOLS: Tool[] = [
   timerDeDormir,
   rotinas,
   xequeMate,
+  conteudo,
   encomendas,
   resumirVideo,
   samples,
