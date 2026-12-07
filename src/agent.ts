@@ -10,6 +10,7 @@
 import { chat, type Message } from './groq.ts'
 import { findTool, TOOLS, type Confirmation } from './tools/index.ts'
 import { notesDir } from './tools/notas.ts'
+import { appendHistory, clearHistory, loadFacts, loadHistory, maybeLearn } from './memory.ts'
 
 const MAX_ROUNDS = 6
 /** Mesma ferramenta no mesmo pedido: depois disso, a IA tem que responder com o que já tem. */
@@ -20,6 +21,7 @@ const CONTEXT_MESSAGES = 16
 function systemPrompt(): string {
   const user = process.env.KAIROS_USER?.trim()
   const city = process.env.KAIROS_CITY?.trim()
+  const facts = loadFacts()
   return [
     `Você é o Kairos, assistente pessoal${user ? ` de ${user}` : ''}, rodando no PC dele (Windows).`,
     'Responda sempre em português do Brasil, de forma curta e natural.',
@@ -32,6 +34,8 @@ function systemPrompt(): string {
     'Para informação da internet: pesquisar_web e, se faltar o detalhe, ler_pagina num dos links. Se mesmo assim não achar, diga que não encontrou; nunca invente arquivos, caminhos ou comandos.',
     `As notas ficam em ${notesDir()}.`,
     city ? `A cidade padrão do usuário é ${city}.` : '',
+    'Quando o usuário pedir para lembrar algo, use lembrar; para esquecer, esquecer; "o que você sabe de mim", o_que_sei.',
+    facts.length ? `O que você sabe sobre o usuário (use com naturalidade quando ajudar, sem listar nem anunciar que lembrou):\n- ${facts.join('\n- ')}` : '',
     `Agora é ${new Date().toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'short' })}.`,
     `Seu conhecimento de treino é mais antigo que a data de hoje. Para "último", "atual", "mais recente" ou "este ano", considere que estamos em ${new Date().getFullYear()}: pesquise sem colocar um ano antigo na consulta e confie nos resultados mais novos, não na sua memória.`
   ]
@@ -44,11 +48,16 @@ export interface AgentOptions {
   onStep?: (event: { tool: string; args: Record<string, any>; result: string }) => void
   /** Pergunta ao usuário se pode executar uma ação arriscada. Sem isso, nada arriscado roda. */
   onConfirm?: (confirmation: Confirmation) => Promise<boolean>
+  /** Avisa quando o aprendizado automático guardou fatos novos. */
+  onLearn?: (facts: string[]) => void
 }
 
 export class Agent {
-  /** Só perguntas e respostas finais: os resultados brutos das ferramentas não ficam (economiza tokens). */
-  private history: Message[] = []
+  /**
+   * Só perguntas e respostas finais: os resultados brutos das ferramentas não ficam (economiza tokens).
+   * Começa com a conversa salva em disco, para continuar de onde parou.
+   */
+  private history: Message[] = loadHistory()
   private options: AgentOptions
 
   constructor(options: AgentOptions = {}) {
@@ -71,9 +80,7 @@ export class Agent {
 
       // A IA respondeu com texto: fim.
       if (!reply.tool_calls) {
-        const answer = reply.content?.trim() || 'Pronto.'
-        this.history.push({ role: 'user', content: text }, { role: 'assistant', content: answer })
-        return answer
+        return this.remember(text, reply.content?.trim() || 'Pronto.')
       }
 
       // A IA pediu ferramentas: o pedido entra na conversa e cada resultado volta para ela.
@@ -94,8 +101,16 @@ export class Agent {
 
     // Acabaram as voltas: pede uma resposta final, sem ferramentas, com o que juntou até aqui.
     const last = await chat([...messages, { role: 'user', content: 'Responda agora, em poucas frases, com o que você conseguiu. Se não conseguiu, diga isso.' }], [])
-    const answer = last.content?.trim() || 'Não consegui concluir. Pode reformular o pedido?'
-    this.history.push({ role: 'user', content: text }, { role: 'assistant', content: answer })
+    return this.remember(text, last.content?.trim() || 'Não consegui concluir. Pode reformular o pedido?')
+  }
+
+  /** Guarda a troca na conversa (memória e disco) e, de vez em quando, aprende fatos novos. */
+  private remember(question: string, answer: string): string {
+    this.history.push({ role: 'user', content: question }, { role: 'assistant', content: answer })
+    this.history = this.history.slice(-CONTEXT_MESSAGES * 2)
+    appendHistory(question, answer)
+    // Em segundo plano: não atrasa a resposta.
+    void maybeLearn().then((facts) => facts.length && this.options.onLearn?.(facts))
     return answer
   }
 
@@ -131,7 +146,9 @@ export class Agent {
     return result
   }
 
+  /** Apaga a conversa (os fatos guardados continuam). */
   clear(): void {
     this.history = []
+    clearHistory()
   }
 }

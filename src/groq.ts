@@ -66,8 +66,14 @@ async function explain(res: Response): Promise<GroqError> {
 type Reply = { content: string | null; tool_calls?: ToolCall[] }
 
 /** Manda a conversa e as ferramentas; a IA devolve um texto OU pedidos de ferramenta. */
-export async function chat(messages: Message[], tools: ToolSpec[]): Promise<Reply> {
-  const models = [MODEL, ...FALLBACK_MODELS.filter((m) => m !== MODEL)].filter((m) => !missing.has(m))
+export async function chat(
+  messages: Message[],
+  tools: ToolSpec[],
+  /** model: usar outro modelo; fallback false: só ele (tarefas de fundo não gastam a cota da conversa). */
+  options: { model?: string; fallback?: boolean } = {}
+): Promise<Reply> {
+  const first = options.model ?? MODEL
+  const models = (options.fallback === false ? [first] : [first, ...FALLBACK_MODELS.filter((m) => m !== first)]).filter((m) => !missing.has(m))
   let limit: GroqError | null = null
   for (const model of models) {
     try {

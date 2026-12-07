@@ -3,6 +3,7 @@
 import { createInterface } from 'node:readline/promises'
 import { stdin, stdout } from 'node:process'
 import { Agent } from './agent.ts'
+import { dataDir, loadFacts, loadHistory } from './memory.ts'
 
 const dim = (s: string) => `\x1b[2m${s}\x1b[0m`
 const cyan = (s: string) => `\x1b[36m${s}\x1b[0m`
@@ -17,10 +18,15 @@ const agent = new Agent({
     console.log(yellow(`  ⚠ ${title}`) + (detail ? `\n    ${detail}` : ''))
     const answer = (await rl.question(yellow('  Posso? (s/n) '))).trim().toLowerCase()
     return ['s', 'sim', 'pode', 'y', 'yes'].includes(answer)
-  }
+  },
+  onLearn: (facts) => console.log(dim(`\n  🧠 aprendi: ${facts.join('; ')}`))
 })
 
-console.log(cyan('Kairos online.') + dim(' Digite sua mensagem. /limpar apaga a conversa, /sair fecha.\n'))
+const saved = loadHistory().length / 2
+console.log(
+  cyan('Kairos online.') +
+    dim(` ${saved ? `Continuando a conversa (${saved} trocas salvas). ` : ''}/memoria mostra o que ele sabe, /limpar apaga a conversa, /sair fecha.\n`)
+)
 
 while (true) {
   let text: string
@@ -33,7 +39,13 @@ while (true) {
   if (text === '/sair') break
   if (text === '/limpar') {
     agent.clear()
-    console.log(dim('Conversa apagada.\n'))
+    console.log(dim('Conversa apagada (o que ele sabe sobre você continua; para apagar, peça "esquece tudo").\n'))
+    continue
+  }
+  if (text === '/memoria') {
+    const facts = loadFacts()
+    console.log(dim(facts.length ? facts.map((f) => `  • ${f}`).join('\n') : '  A memória está vazia.'))
+    console.log(dim(`  (salva em ${dataDir()})\n`))
     continue
   }
   try {

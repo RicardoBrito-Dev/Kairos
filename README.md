@@ -18,9 +18,19 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 | `abrir_aplicativo` | "abre o Ableton", "abre o Discord" |
 | `anotar` | "anota nas ideias de beat: boombap com piano" |
 | `buscar_notas` | "o que eu anotei sobre estampas?" |
+| `lembrar` / `esquecer` / `o_que_sei` | memória sobre você ("esquece tudo" pede confirmação) |
 | `status_do_pc` | "como tá a memória do PC?" |
 | `energia` ⚠ | "desliga o PC" (pede confirmação) |
 | `executar_powershell` ⚠ | "quantos arquivos tem na minha pasta Downloads?" (pede confirmação e mostra o comando) |
+
+**Parte 3: memória.**
+
+- **Continua a conversa** depois de fechar e abrir de novo.
+- **Fatos sobre você**: "lembra que eu produzo boombap", "o que você sabe de mim?", "esquece o que eu falei da academia".
+- **Aprende sozinho**: a cada 6 conversas, relê o papo e guarda o que vale lembrar (aparece `🧠 aprendi: …`). Para desligar: `KAIROS_AUTO_MEMORY=0` no `.env`.
+- Nunca guarda senhas, documentos nem dados bancários.
+- Tudo fica em `%APPDATA%\kairos` (`historico.json` e `memoria.json`), **fora do projeto**: nada disso vai para o GitHub.
+- Comandos no terminal: `/memoria` mostra o que ele sabe; `/limpar` apaga só a conversa.
 
 As marcadas com ⚠ perguntam **"Posso? (s/n)"** antes de executar. As notas ficam em `Documentos\Kairos\Notas`, em arquivos `.md`.
 
@@ -70,6 +80,7 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 | `src/index.ts` | Terminal: lê o que você digita e mostra a resposta |
 | `src/agent.ts` | O loop: pergunta à IA, executa ferramentas, repete (até 6 voltas) |
 | `src/groq.ts` | Cliente da API do Groq e os tipos das mensagens |
+| `src/memory.ts` | Histórico e fatos salvos em disco, e o aprendizado automático |
 | `src/os.ts` | Ajudantes para rodar programas do Windows com segurança (sem shell) |
 | `src/tools/` | As ferramentas, uma área por arquivo |
 | `src/tools/index.ts` | A lista de ferramentas ativas |
@@ -83,7 +94,7 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 ## Próximas partes
 
 2. ~~Ferramentas e confirmação~~ (feito)
-3. Memória: histórico salvo em disco e fatos sobre você
+3. ~~Memória~~ (feito)
 4. Voz: ouvir (Whisper no Groq) e falar
 5. Interface desktop (Electron + React) com animação
 6. Ferramentas do dia a dia: produção musical, negócios e canal de games
