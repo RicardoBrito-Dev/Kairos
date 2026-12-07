@@ -637,6 +637,8 @@
       const playing = state.playingRadio === d.id
       box.innerHTML = `<strong>📻 ${esc(d.name)}</strong>${d.country ? `<p>${esc([d.state, d.country].filter(Boolean).join(', '))}</p>` : ''}${d.tags ? `<p>${esc(d.tags)}</p>` : ''}${d.codec ? `<p>${esc(d.codec)}${d.bitrate ? ` · ${d.bitrate} kbps` : ''}</p>` : ''}<button class="ghost small" id="radio-play" type="button">${playing ? '■ Parar' : '▶ Tocar'}</button>`
       $('radio-play').onclick = () => (playing ? window.KairosRadio?.stop() : playRadio(d.id))
+      // A estrela precisa da ficha completa (link, país…): só aparece depois que ela carregou.
+      if (d.url && window.KairosFavs) box.querySelector('strong').append(' ', window.KairosFavs.star('radio', d, d.name))
     } else if (item.kind === 'webcam') {
       box.innerHTML = `<strong>📷 ${esc(d.name)}</strong><p>${esc(d.city)}</p><img class="webcam-preview" src="${esc(d.snapshot)}" alt="" referrerpolicy="no-referrer"><button class="ghost small" id="webcam-open" type="button">Abrir na aba Câmeras</button>`
       $('webcam-open').onclick = () => {

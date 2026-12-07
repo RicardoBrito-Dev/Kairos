@@ -35,6 +35,26 @@
     })
   }
 
+  /** Lista das rádios favoritas embaixo do player (aparece mesmo sem nada tocando). */
+  function renderFavs() {
+    const favs = window.KairosFavs?.list('radio') ?? []
+    const box = $('player-favs')
+    box.innerHTML = favs.length ? '<small>Rádios favoritas</small>' : ''
+    for (const f of favs.slice(0, 8)) {
+      const b = document.createElement('button')
+      b.className = `chip-btn${current?.id === f.id ? ' on' : ''}`
+      b.textContent = f.name
+      b.title = [f.data.state, f.data.country].filter(Boolean).join(', ')
+      b.onclick = () => play(f.data)
+      box.append(b)
+    }
+    $('player').classList.toggle('idle', !current)
+    $('player').hidden = !current && !favs.length
+  }
+
+  window.KairosFavs?.onChange(renderFavs)
+  window.KairosFavs?.ready.then(renderFavs)
+
   async function play(radio) {
     stop(false)
     // Desliga a TV, para não tocarem as duas juntas.
@@ -43,6 +63,9 @@
     $('player').hidden = false
     $('player-name').textContent = radio.name
     $('player-place').textContent = [radio.state, radio.country].filter(Boolean).join(', ') || radio.tags || ''
+    $('player-fav').innerHTML = ''
+    if (window.KairosFavs) $('player-fav').append(window.KairosFavs.star('radio', radio, radio.name))
+    renderFavs()
     const logo = $('player-logo')
     logo.hidden = !radio.favicon
     if (radio.favicon) {
@@ -83,7 +106,7 @@
     audio.load()
     if (hide) {
       current = null
-      $('player').hidden = true
+      renderFavs()
       window.dispatchEvent(new CustomEvent('kairos-radio', { detail: null }))
     }
   }

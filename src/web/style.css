@@ -79,6 +79,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .player[hidden] { display: none; }
 .player-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.player-top .player-info { flex: 1; }
 .player-top img { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: #000; flex: none; }
 .player-info { min-width: 0; }
 .player-info b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -89,6 +90,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #player-toggle { background: #ff78c8; color: #1a0612; border: 0; }
 .player-controls input { flex: 1; accent-color: #ff78c8; min-width: 0; }
 .player-status { font-size: 11px; color: var(--muted); }
+.player-favs { display: flex; flex-wrap: wrap; gap: 5px; }
+.player-favs:empty { display: none; }
+.player-favs small { flex-basis: 100%; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.player-favs .chip-btn { font-size: 11px; padding: 4px 9px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player.idle .player-top, .player.idle .player-controls, .player.idle .player-status { display: none; }
 .player[data-state='playing'] .player-status { color: #ff78c8; }
 .player[data-state='playing'] .player-status::before { content: '● '; animation: blink 1.6s infinite; }
 .player[data-state='error'] .player-status { color: var(--danger); }
@@ -469,6 +475,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tv-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .tv-dock { flex: none; height: min(46vh, 420px); border-radius: 14px; border: 1px dashed var(--line); display: grid; place-items: center; color: var(--muted); font-size: 13px; }
 .tv-dock.in-use { border-color: transparent; }
+.tv-dock:not(.in-use) { height: 48px; }
 .tv-section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .tv-section[hidden] { display: none; }
 .tv-filters { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -499,6 +506,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .movie-card b { font-size: 13px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .movie-card small { font-size: 11px; color: var(--muted); }
 .tv-more { grid-column: 1 / -1; justify-self: center; padding: 8px 20px; flex: none; }
+
+.tv-favs { overflow-y: auto; padding-bottom: 14px; }
+.tv-favs h4 { margin: 6px 0 0; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.tv-favs h4[hidden], .tv-favs .tv-empty[hidden] { display: none; }
+.fav-grid { flex: none; overflow: visible; padding-bottom: 0; }
+.tv-card, .movie-card .poster { position: relative; }
+
+.fav-star { cursor: pointer; color: var(--muted); font-size: 16px; line-height: 1; user-select: none; transition: color 0.15s, transform 0.15s; }
+.fav-star:hover { color: #ffd36e; transform: scale(1.15); }
+.fav-star.on { color: #ffd36e; text-shadow: 0 0 8px rgba(255, 211, 110, 0.6); }
+.fav-star.corner { position: absolute; top: 6px; right: 8px; z-index: 2; font-size: 18px; text-shadow: 0 0 4px #000; }
+.cam .fav-star.cam-fav { top: 6px; right: 36px; opacity: 0; }
+.cam:hover .fav-star.cam-fav, .cam .fav-star.cam-fav.on { opacity: 1; }
+#tv-fav .fav-star, #player-fav .fav-star { font-size: 20px; padding: 0 4px; }
 
 .tv-stage { position: fixed; z-index: 30; display: flex; flex-direction: column; background: #02050b; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
 .tv-stage[hidden] { display: none; }

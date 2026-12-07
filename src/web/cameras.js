@@ -55,7 +55,9 @@
   function current() {
     const q = $('cams-search').value.trim().toLowerCase()
     const list =
-      group === 'mundo'
+      group === 'favoritas'
+        ? (window.KairosFavs?.list('camera') ?? []).map((f) => ({ ...f.data, group: 'favoritas' }))
+        : group === 'mundo'
         ? [...(world?.live ?? []), ...(world?.cameras ?? [])].map((c) => ({ ...c, group: 'mundo' }))
         : groups.filter((g) => group === 'todas' || g.key === group).flatMap((g) => g.cameras.map((c) => ({ ...c, group: g.key })))
     return q ? list.filter((c) => `${c.name} ${c.city}`.toLowerCase().includes(q)) : list
@@ -67,6 +69,7 @@
     const items = [
       { key: 'todas', label: 'Todas as locais', count: total },
       ...groups.map((g) => ({ key: g.key, label: g.label, count: g.cameras.length, error: g.error })),
+      { key: 'favoritas', label: '⭐ Favoritas', count: window.KairosFavs?.list('camera').length || '' },
       { key: 'mundo', label: '🌎 Mundo', count: world ? (world.live?.length ?? 0) + (world.cameras?.length ?? 0) || '' : '', error: world?.error && !world?.live?.length ? world.error : undefined }
     ]
     ul.innerHTML = items
@@ -216,6 +219,10 @@
       live.textContent = isLiveCam(cam) ? 'AO VIVO' : 'FOTO'
       tile.append(label, live)
       if (cam.kind === 'youtube') tile.classList.add('yt')
+      if (window.KairosFavs) {
+        const { group: _g, ...data } = cam
+        tile.append(window.KairosFavs.star('camera', data, cam.name, 'corner cam-fav'))
+      }
       if (cam.group === 'minhas') {
         const del = document.createElement('button')
         del.className = 'cam-del'
@@ -319,6 +326,12 @@
   })
 
   // -------------------------------------------------------------------------
+
+  window.KairosFavs?.onChange(() => {
+    if (!active) return
+    renderGroups()
+    if (group === 'favoritas') renderGrid()
+  })
 
   window.KairosCameras = {
     async activate() {

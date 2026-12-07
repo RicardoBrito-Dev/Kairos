@@ -63,6 +63,8 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 - O vídeo dos canais passa pelo próprio Kairos (muitos canais não liberam o navegador tocar direto), mas só para endereços da lista de canais.
 - No chat: "coloca um canal de notícias", "TV do Japão", "um filme de terror", "desliga a TV".
 
+**Favoritos.** Estrela ☆ em canais, filmes, rádios (no player e na ficha do globo) e câmeras. Aparecem na seção ⭐ Favoritos da TV, no grupo ⭐ Favoritas das Câmeras e numa lista embaixo do player de rádio (mesmo sem nada tocando). Ficam em `%APPDATA%\kairos\favoritos.json`. No chat: "quais são meus favoritos?", "toca minha rádio favorita", "coloca meu canal favorito".
+
 **Abas, etapa 2: Painel do dia e Notas.**
 
 - **Painel**: saudação, clima com previsão de 5 dias (Open-Meteo), dólar, euro, bitcoin e ethereum (AwesomeAPI), card **Seu PC** (atualiza a cada 5 s: processador, memória, temperatura do processador (exata com o LibreHardwareMonitor aberto, aproximada sem ele), placa de vídeo NVIDIA com VRAM e temperatura, discos, apps que mais usam memória, rede, bateria e sistema), e as manchetes do Brasil (Google Notícias). Card **Mapa do tempo** com o mapa animado do Windy (vento, chuva, nuvens, temperatura, radar), centrado na sua cidade; dá para esconder. Atualiza sozinho a cada 2 min. No chat: "mostra o mapa de chuva", "como tá o PC?", "quanto tá o dólar?", "quais as notícias?", "notícias do Flamengo".

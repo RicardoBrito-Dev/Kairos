@@ -22,6 +22,7 @@ import { liveCams, youtubeKey } from './youtube.ts'
 import { clickRadio, radioById, radiosCompact, searchRadios } from './radios.ts'
 import { CATEGORIES, GENRES, channelById, channelCountries, fetchForProxy, proxyAllowed, rewritePlaylist, searchChannels, searchMovies } from './tv.ts'
 import { Readable } from 'node:stream'
+import { addFavorite, listFavorites, removeFavorite, type FavKind } from './favorites.ts'
 import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
 import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
 
@@ -217,6 +218,18 @@ const server = createServer(async (req, res) => {
       })
     }
     if (req.method === 'GET' && url.pathname === '/api/pc') return json(res, 200, await pcDetails())
+    if (url.pathname === '/api/favoritos') {
+      try {
+        if (req.method === 'GET') return json(res, 200, listFavorites())
+        if (req.method === 'POST') {
+          const { kind, id, name, data } = await readBody(req)
+          return json(res, 200, addFavorite(kind as FavKind, String(id ?? ''), String(name ?? ''), data && typeof data === 'object' ? data : {}))
+        }
+        if (req.method === 'DELETE') return json(res, 200, { ok: removeFavorite(url.searchParams.get('kind') ?? '', url.searchParams.get('id') ?? '') })
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message })
+      }
+    }
     if (req.method === 'GET' && url.pathname === '/api/tv/repasse') return await tvProxy(res, url.searchParams.get('u') ?? '')
     if (req.method === 'GET' && url.pathname === '/api/tv/canais') {
       try {

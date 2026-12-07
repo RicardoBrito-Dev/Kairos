@@ -31,6 +31,7 @@
               <b id="player-name"></b>
               <small id="player-place"></small>
             </div>
+            <span id="player-fav"></span>
           </div>
           <div class="player-controls">
             <button id="player-toggle" type="button" title="Pausar">❚❚</button>
@@ -38,6 +39,7 @@
             <button id="player-stop" type="button" title="Parar">■</button>
           </div>
           <small class="player-status" id="player-status"></small>
+          <div class="player-favs" id="player-favs"></div>
         </section>
 
         <section class="panel">
@@ -205,6 +207,7 @@
               <div class="seg" id="tv-sections">
                 <button data-section="aovivo" class="on">📺 Ao vivo</button>
                 <button data-section="filmes">🎬 Filmes</button>
+                <button data-section="favoritos">⭐ Favoritos</button>
               </div>
               <small class="credit">Canais públicos e gratuitos (iptv-org) · filmes em domínio público (Internet Archive)</small>
             </div>
@@ -217,6 +220,13 @@
                 <span class="tv-count" id="tv-count"></span>
               </div>
               <div class="tv-grid" id="tv-grid"></div>
+            </section>
+            <section class="tv-section tv-favs" id="tv-favs" hidden>
+              <p class="tv-empty" id="tv-fav-empty">Nenhum favorito ainda. Clique na estrela ☆ de um canal ou filme para guardar aqui.</p>
+              <h4 id="tv-fav-channels-title">Canais</h4>
+              <div class="tv-grid fav-grid" id="tv-fav-channels"></div>
+              <h4 id="tv-fav-movies-title">Filmes</h4>
+              <div class="movie-grid fav-grid" id="tv-fav-movies"></div>
             </section>
             <section class="tv-section" id="tv-films" hidden>
               <form class="tv-filters" id="tv-movie-form">
@@ -249,6 +259,7 @@
     <div class="tv-stage" id="tv-stage" hidden>
       <header>
         <div><b id="tv-title"></b><small id="tv-sub"></small></div>
+        <span id="tv-fav"></span>
         <button class="ghost small-btn" id="tv-mini-btn" type="button">⤡ Canto</button>
         <button class="ghost small-btn" id="tv-close" type="button">✕</button>
       </header>
@@ -258,6 +269,7 @@
 
     <div class="toast" id="toast" role="status"></div>
     <script src="app.js"></script>
+    <script src="favs.js"></script>
     <script src="radio.js"></script>
     <script src="globe.js"></script>
     <script src="painel.js"></script>

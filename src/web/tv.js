@@ -86,6 +86,11 @@
   function setInfo(title, sub) {
     $('tv-title').textContent = title
     $('tv-sub').textContent = sub
+    // Estrela do que está tocando agora.
+    const slot = $('tv-fav')
+    slot.innerHTML = ''
+    const p = state.playing
+    if (p && window.KairosFavs) slot.append(window.KairosFavs.star(p.kind === 'channel' ? 'canal' : 'filme', p.item, p.kind === 'channel' ? p.item.name : p.item.title))
   }
 
   function loadHls() {
@@ -274,19 +279,22 @@
       return
     }
     grid.innerHTML = ''
-    for (const c of state.channels) {
-      const card = document.createElement('button')
-      card.className = `tv-card${state.offline.has(c.id) ? ' offline' : ''}${state.playing?.item?.id === c.id ? ' on' : ''}`
-      card.dataset.id = c.id
-      card.innerHTML = `<span class="tv-logo">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(c.name.slice(0, 2).toUpperCase())}</span><b>${esc(c.name)}</b><small>${esc(c.categories.map((k) => window.KairosTvCategories?.[k] ?? k).slice(0, 2).join(', ') || countryName(c.country))}</small>`
-      card.querySelector('img')?.addEventListener('error', (e) => (e.target.parentElement.textContent = c.name.slice(0, 2).toUpperCase()))
-      card.onclick = () => {
-        document.querySelectorAll('.tv-card.on').forEach((x) => x.classList.remove('on'))
-        card.classList.add('on')
-        playChannel(c)
-      }
-      grid.append(card)
+    for (const c of state.channels) grid.append(channelCard(c))
+  }
+
+  function channelCard(c) {
+    const card = document.createElement('button')
+    card.className = `tv-card${state.offline.has(c.id) ? ' offline' : ''}${state.playing?.item?.id === c.id ? ' on' : ''}`
+    card.dataset.id = c.id
+    card.innerHTML = `<span class="tv-logo">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(c.name.slice(0, 2).toUpperCase())}</span><b>${esc(c.name)}</b><small>${esc(c.categories.map((k) => window.KairosTvCategories?.[k] ?? k).slice(0, 2).join(', ') || countryName(c.country))}</small>`
+    card.querySelector('img')?.addEventListener('error', (e) => (e.target.parentElement.textContent = c.name.slice(0, 2).toUpperCase()))
+    if (window.KairosFavs) card.append(window.KairosFavs.star('canal', c, c.name, 'corner'))
+    card.onclick = () => {
+      document.querySelectorAll('.tv-card.on').forEach((x) => x.classList.remove('on'))
+      card.classList.add('on')
+      playChannel(c)
     }
+    return card
   }
 
   $('tv-country').onchange = (e) => {
@@ -334,14 +342,7 @@
       return
     }
     grid.innerHTML = ''
-    for (const m of state.movies) {
-      const card = document.createElement('button')
-      card.className = 'movie-card'
-      card.title = m.description
-      card.innerHTML = `<span class="poster"><img src="${esc(m.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer"></span><b>${esc(m.title)}</b><small>${esc(m.year)}</small>`
-      card.onclick = () => playMovie(m)
-      grid.append(card)
-    }
+    for (const m of state.movies) grid.append(movieCard(m))
     if (state.movies.length < total) {
       const more = document.createElement('button')
       more.className = 'ghost tv-more'
@@ -353,6 +354,37 @@
       grid.append(more)
     }
   }
+
+  function movieCard(m) {
+    const card = document.createElement('button')
+    card.className = 'movie-card'
+    card.title = m.description
+    card.innerHTML = `<span class="poster"><img src="${esc(m.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer"></span><b>${esc(m.title)}</b><small>${esc(m.year)}</small>`
+    if (window.KairosFavs) card.querySelector('.poster').append(window.KairosFavs.star('filme', m, m.title, 'corner'))
+    card.onclick = () => playMovie(m)
+    return card
+  }
+
+  // -------------------------------------------------------------------------
+  // Favoritos
+  // -------------------------------------------------------------------------
+
+  function renderFavs() {
+    const favs = window.KairosFavs?.list() ?? []
+    const channels = favs.filter((f) => f.kind === 'canal')
+    const movies = favs.filter((f) => f.kind === 'filme')
+    const ch = $('tv-fav-channels')
+    const mv = $('tv-fav-movies')
+    ch.innerHTML = ''
+    mv.innerHTML = ''
+    for (const f of channels) ch.append(channelCard(f.data))
+    for (const f of movies) mv.append(movieCard(f.data))
+    $('tv-fav-empty').hidden = channels.length + movies.length > 0
+    $('tv-fav-channels-title').hidden = !channels.length
+    $('tv-fav-movies-title').hidden = !movies.length
+  }
+
+  window.KairosFavs?.onChange(() => state.section === 'favoritos' && renderFavs())
 
   $('tv-movie-form').addEventListener('submit', (e) => {
     e.preventDefault()
@@ -369,6 +401,8 @@
     document.querySelectorAll('#tv-sections button').forEach((b) => b.classList.toggle('on', b.dataset.section === name))
     $('tv-live').hidden = name !== 'aovivo'
     $('tv-films').hidden = name !== 'filmes'
+    $('tv-favs').hidden = name !== 'favoritos'
+    if (name === 'favoritos') window.KairosFavs?.ready.then(renderFavs)
     if (name === 'filmes' && !state.movies.length) loadMovies()
     if (name === 'aovivo' && !state.channels.length) loadChannels()
   }

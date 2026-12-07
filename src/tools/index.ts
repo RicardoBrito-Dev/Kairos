@@ -12,6 +12,7 @@ import { globo } from './globo.ts'
 import { cameras } from './cameras.ts'
 import { radio } from './radio.ts'
 import { tv } from './tv.ts'
+import { favoritos } from './favoritos.ts'
 import { cotacoes, ultimasNoticias } from './painel.ts'
 import { mapaDoTempo } from './mapaTempo.ts'
 import { energia, executarPowershell, statusDoPc } from './sistema.ts'
@@ -23,6 +24,7 @@ export const TOOLS: Tool[] = [
   cameras,
   radio,
   tv,
+  favoritos,
   cotacoes,
   mapaDoTempo,
   ultimasNoticias,
