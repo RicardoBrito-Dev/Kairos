@@ -17,13 +17,15 @@ function decode(s: string): string {
 /** HTML → linhas de texto. Células de tabela viram "a | b", itens de lista viram "• item". */
 export function htmlToLines(html: string): string[] {
   const body = html
+    // Atributos com dados internos (a Wikipédia guarda JSON com ">" dentro deles) quebram a limpeza.
+    .replace(/\s(?:data-[\w-]+|typeof|about|style|class|id|rel|title|alt)\s*=\s*("[^"]*"|'[^']*')/gi, '')
     .replace(/<(script|style|noscript|svg|nav|footer|header|form)[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<!--[\s\S]*?-->/g, ' ')
     .replace(/<sup[\s\S]*?<\/sup>/gi, '') // notas de rodapé [1]
     .replace(/<li[^>]*>/gi, '\n• ')
     .replace(/<\/(td|th)>/gi, ' | ')
     .replace(/<(br|\/p|\/div|\/tr|\/h[1-6]|\/li|\/ul|\/ol|\/table|\/caption|\/dd|\/dt)[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, ' ')
   return decode(body)
     .split('\n')
     .map((l) => l.replace(/[ \t]+/g, ' ').replace(/(\s*\|\s*)+$/, '').trim())
