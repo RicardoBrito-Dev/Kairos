@@ -20,6 +20,7 @@
   // -------------------------------------------------------------------------
 
   async function load() {
+    $('cams-grid').innerHTML = groups.length ? $('cams-grid').innerHTML : '<div class="cams-empty">Carregando as câmeras…</div>'
     try {
       const res = await api('/api/cameras')
       groups = res.ok ? await res.json() : []
@@ -133,7 +134,15 @@
     $('cams-next').disabled = page >= pages - 1
     if (!list.length) {
       const g = groups.find((x) => x.key === group)
-      grid.innerHTML = `<div class="cams-empty">${g?.error ? `Não consegui carregar: ${esc(g.error)}` : group === 'minhas' ? 'Você ainda não adicionou câmeras. Cole um link no formulário ao lado.' : 'Nenhuma câmera encontrada.'}</div>`
+      grid.innerHTML = `<div class="cams-empty">${g?.error ? `Não consegui carregar a lista: ${esc(g.error)}<br><button class="ghost small-btn" id="cams-retry" type="button">Tentar de novo</button>` : group === 'minhas' ? 'Você ainda não adicionou câmeras. Cole um link no formulário ao lado.' : 'Nenhuma câmera encontrada.'}</div>`
+      const retry = $('cams-retry')
+      if (retry)
+        retry.onclick = async () => {
+          retry.disabled = true
+          retry.textContent = 'Carregando…'
+          await api('/api/cameras?atualizar=1')
+          load()
+        }
       return
     }
     for (const cam of list.slice(page * perPage, (page + 1) * perPage)) {

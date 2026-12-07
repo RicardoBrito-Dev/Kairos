@@ -35,11 +35,59 @@ const CENSANET_API = 'https://cameras.censanet.net.br/api/cameras.php'
 const CENSANET_ZM = 'https://zm01.censanet.net.br/cgi-bin/zms'
 let censanetCache: { at: number; list: Camera[] } | null = null
 
+/** O "fetch failed" do Node esconde o motivo: ele fica em error.cause. */
+function reason(e: unknown): string {
+  const err = e as Error & { cause?: { code?: string; message?: string } }
+  const code = err.cause?.code ?? ''
+  const why: Record<string, string> = {
+    ENOTFOUND: 'endereço não encontrado (DNS)',
+    ECONNREFUSED: 'conexão recusada',
+    ECONNRESET: 'conexão cortada',
+    ETIMEDOUT: 'sem resposta',
+    UND_ERR_CONNECT_TIMEOUT: 'sem resposta',
+    TimeoutError: 'sem resposta em 15 s'
+  }
+  return why[code] ?? why[err.name] ?? (code ? `${code}${err.cause?.message ? `: ${err.cause.message}` : ''}` : err.cause?.message ?? err.message)
+}
+
+const isTlsError = (e: unknown): boolean => /CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)/i.test(String((e as any)?.cause?.code ?? (e as any)?.cause?.message ?? ''))
+
+async function censanetList(): Promise<any[]> {
+  const get = (url: string) => fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
+  let res: Response
+  try {
+    res = await get(CENSANET_API)
+  } catch (e) {
+    // O Node é mais exigente com certificados que o navegador (não completa a cadeia sozinho).
+    // A lista é pública e sem senha do usuário: se o problema for o certificado, tenta sem HTTPS.
+    if (!isTlsError(e)) throw new Error(`Censanet: ${reason(e)}`)
+    try {
+      res = await get(CENSANET_API.replace('https://', 'http://'))
+    } catch (e2) {
+      throw new Error(`Censanet: certificado recusado e sem resposta por http (${reason(e2)})`)
+    }
+  }
+  if (!res.ok) throw new Error(`Censanet respondeu ${res.status}`)
+  const text = await res.text()
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new Error('Censanet mudou o formato da lista (não veio JSON)')
+  }
+}
+
 export async function censanet(): Promise<Camera[]> {
   if (censanetCache && Date.now() - censanetCache.at < 10 * 60_000) return censanetCache.list
-  const res = await fetch(CENSANET_API, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Kairos/0.8' }, signal: AbortSignal.timeout(15_000) })
-  if (!res.ok) throw new Error(`Censanet respondeu ${res.status}`)
-  const rows: any[] = await res.json()
+  let rows: any[]
+  try {
+    rows = await censanetList()
+  } catch (e) {
+    // Uma segunda tentativa resolve a maioria das falhas passageiras.
+    await new Promise((r) => setTimeout(r, 1500))
+    rows = await censanetList().catch(() => {
+      throw e
+    })
+  }
   const list = rows
     .filter((c) => !c.Manutencao && c.Monitor != null && c.Hash)
     .map((c) => ({
@@ -121,7 +169,8 @@ export interface CameraGroup {
 }
 
 /** Todas as câmeras, por grupo. Se uma fonte falhar, as outras aparecem. */
-export async function allCameras(): Promise<CameraGroup[]> {
+export async function allCameras(refresh = false): Promise<CameraGroup[]> {
+  if (refresh) censanetCache = null
   const groups: CameraGroup[] = []
   try {
     groups.push({ key: 'campos', label: 'Campos dos Goytacazes', cameras: await censanet() })

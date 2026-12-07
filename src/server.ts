@@ -189,7 +189,7 @@ const server = createServer(async (req, res) => {
       })
     }
     if (req.method === 'GET' && url.pathname === '/api/pc') return json(res, 200, await pcDetails())
-    if (req.method === 'GET' && url.pathname === '/api/cameras') return json(res, 200, await allCameras())
+    if (req.method === 'GET' && url.pathname === '/api/cameras') return json(res, 200, await allCameras(url.searchParams.has('atualizar')))
     if (req.method === 'POST' && url.pathname === '/api/cameras') {
       const { nome, link, cidade } = await readBody(req)
       try {
