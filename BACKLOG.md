@@ -31,3 +31,10 @@ Ideias combinadas para depois. Marcar `[x]` ao terminar.
 - [x] Câmeras ao vivo (Campos + minhas câmeras)
 - [ ] Mais fontes de câmeras: estradas (concessionárias), outras cidades, lives fixas do YouTube por cidade
 - [ ] Dia a dia: música (Ableton), vendas da Xeque Mate, cortes do canal
+
+## App do Kairos para a TV LG (webOS)
+
+- [ ] Versão do Kairos como app na TV: a interface já é web (HTML/JS), dá para empacotar como app webOS (ares-cli) apontando para o servidor do Kairos (PC ou celular-servidor).
+- [ ] Tela pensada para o controle remoto (navegação por setas, botões grandes): TV ao vivo, meus filmes/torrent, rádio, câmeras, globo, resumo do dia e lembretes na tela.
+- [ ] Pareamento como o do celular (QR/código) e falar com o Kairos pelo microfone do controle (Magic Remote), quando a parte de voz estiver pronta.
+- [ ] Instalação: modo desenvolvedor da LG (a sessão expira e precisa ser renovada de tempos em tempos) ou Homebrew Channel.
