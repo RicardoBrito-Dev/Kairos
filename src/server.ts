@@ -4,6 +4,7 @@
 // token aleatório que só a página do Kairos conhece. Sem isso, qualquer site aberto no
 // navegador poderia mandar comandos para o Kairos.
 
+import { cities as worldCities, municipalities, states as worldStates } from './borders.ts'
 import * as media from './media.ts'
 import { command as tvCommand } from './lgtv.ts'
 import * as content from './trends.ts'
@@ -92,6 +93,9 @@ async function geoRoute(url: URL): Promise<unknown> {
   }
   if (layer === 'avioes_mundo') return worldPlanes()
   if (layer === 'pais') return country(String(url.searchParams.get('codigo') ?? ''))
+  if (layer === 'estados') return worldStates()
+  if (layer === 'cidades_mundo') return worldCities()
+  if (layer === 'municipios') return municipalities(String(url.searchParams.get('uf') ?? ''))
   if (layer === 'satelites') return satellites(String(url.searchParams.get('grupo') ?? 'visual'))
   if (layer === 'furacoes') return storms()
   if (layer === 'foguetes') return launches()

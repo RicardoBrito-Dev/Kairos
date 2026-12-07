@@ -55,7 +55,8 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 | Lançamentos de foguete | Launch Library 2 (The Space Devs) | "quando é o próximo lançamento da SpaceX?" (com contagem regressiva) |
 | Cabos submarinos | Submarine Cable Map (TeleGeography, uso pessoal) | "mostra o cabo EllaLink", "quais cabos chegam em Fortaleza?" |
 | Dia e noite | calculado no Kairos | "mostra onde é dia e noite" |
-| Mapa nítido de perto | Esri (satélite), CARTO (escuro), OpenStreetMap (ruas) | escolha em "Mapa" nas camadas; no Automático, luzes da noite de longe e mapa escuro de perto |
+| Mapa nítido de perto | Esri (escuro e satélite), OpenStreetMap (ruas) | escolha em "Mapa" nas camadas; no Automático, luzes da noite de longe e mapa escuro de perto |
+| Divisas e nomes de perto | Natural Earth (estados e cidades do mundo) + IBGE (municípios do Brasil) | aproxime: aparecem as divisas e nomes dos estados, depois as cidades e, no Brasil, os municípios |
 | Busca de lugar | Photon (OpenStreetMap) | campo de busca nas camadas, ou "me mostra a Avenida Pelinca" |
 
 Funciona por clique (camadas à esquerda, lista à direita, clique para voar até o ponto) e por comando: o Kairos abre a aba e leva a câmera até o lugar. O globo usa a biblioteca globe.gl, carregada da internet; sem internet, as listas continuam funcionando. Para os aviões, ponha sua cidade em `KAIROS_CITY` no `.env`. De longe os aviões do mundo aparecem como pontinhos (atualizam a cada 5 min sem conta no OpenSky, ou a cada 1 min com `OPENSKY_CLIENT_ID`/`OPENSKY_CLIENT_SECRET`); de perto viram desenhos e andam pela velocidade e rumo de cada um.

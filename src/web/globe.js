@@ -108,7 +108,11 @@
           : f.kind === 'cone'
           ? 'rgba(111,168,255,0.16)'
           : f === state.hoverCountry || state.selected === `country:${f.code}`
-          ? 'rgba(56,225,255,0.22)'
+          ? state.tilesOn
+            ? 'rgba(56,225,255,0.07)'
+            : 'rgba(56,225,255,0.22)'
+          : state.tilesOn
+          ? 'rgba(0,0,0,0)'
           : 'rgba(56,225,255,0.025)'
       )
       .polygonSideColor((f) => (f.kind ? 'rgba(0,0,0,0)' : 'rgba(56,225,255,0.06)'))
@@ -240,7 +244,7 @@
 
   const TILES = {
     satelite: { url: (x, y, l) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${l}/${y}/${x}`, max: 19, credit: 'Imagens de satélite: Esri, Maxar, Earthstar Geographics' },
-    escuro: { url: (x, y, l) => `https://${'abcd'[(x + y) % 4]}.basemaps.cartocdn.com/dark_all/${l}/${x}/${y}.png`, max: 19, credit: '© OpenStreetMap · © CARTO' },
+    escuro: { url: (x, y, l) => `https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${l}/${y}/${x}`, max: 16, credit: 'Mapa: Esri, HERE, Garmin, © OpenStreetMap' },
     ruas: { url: (x, y, l) => `https://tile.openstreetmap.org/${l}/${x}/${y}.png`, max: 19, credit: '© colaboradores do OpenStreetMap' }
   }
   try {
@@ -273,6 +277,8 @@
     if (key === lastStyleKey) return
     lastStyleKey = key
     currentStyle = style
+    state.tilesOn = Boolean(tiles && canTile)
+    restylePolygons()
     if (tiles && canTile) {
       world.globeTileEngineMaxZoom?.(tiles.max)
       world.globeTileEngineUrl(tiles.url)
@@ -284,6 +290,97 @@
       if (world.globeImageUrl() !== texture) world.globeImageUrl(texture)
       $('globe-credit').textContent = tiles && !canTile ? 'Mapa em blocos indisponível nesta versão do globo.' : ''
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // De perto: divisas e nomes de estados, cidades e (no Brasil) municípios
+  // -------------------------------------------------------------------------
+
+  const admin = { states: null, cities: null, muni: {}, loading: {} }
+  const altNow = () => world?.pointOfView().altitude ?? 2.5
+  const viewKm = (alt) => Math.max(500, Math.min(4500, alt * 4200))
+
+  async function ensureAdmin(kind, key = kind, url = `/api/geo/${kind}`) {
+    if (admin.loading[key]) return
+    admin.loading[key] = true
+    try {
+      const data = await api(url)
+      if (kind === 'municipios') admin.muni[key] = data
+      else admin[kind === 'estados' ? 'states' : 'cities'] = data
+      scheduleAdmin()
+    } catch (e) {
+      console.warn('divisas', key, e.message)
+    }
+  }
+
+  /** Ponto dentro do polígono (anel [lat, lng]). */
+  function inside(lat, lng, ring) {
+    let hit = false
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [yi, xi] = ring[i]
+      const [yj, xj] = ring[j]
+      if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) hit = !hit
+    }
+    return hit
+  }
+
+  /** O estado do Brasil no centro da tela (para baixar os municípios dele). */
+  function ufAtCenter(c) {
+    for (const st of admin.states ?? []) {
+      if (!st.c.startsWith('BR-')) continue
+      if (st.r.some((ring) => inside(c.lat, c.lng, ring))) return st.c.slice(3)
+    }
+    return ''
+  }
+
+  /** Divisas (linhas) e nomes que aparecem de perto. */
+  function adminLayers() {
+    const alt = altNow()
+    const out = { paths: [], labels: [] }
+    if (!state.layers.paises || alt > 1.6) return out
+    const c = viewCenter()
+    const R = viewKm(alt)
+    if (!admin.states) ensureAdmin('estados')
+    if (!admin.cities && alt < 1.1) ensureAdmin('cidades_mundo')
+    for (const st of admin.states ?? []) {
+      const near = distKm(c, { lat: st.p[0], lng: st.p[1] }) < R * 1.3
+      if (!near) continue
+      for (const ring of st.r) out.paths.push({ points: ring.map(([lat, lng]) => ({ lat, lng, alt: 0.0012 })), color: 'rgba(150,215,255,0.42)', tip: st.n })
+      if (alt < 1.2) out.labels.push({ key: `adm:${st.c || st.n}`, kind: 'admin', lat: st.p[0], lng: st.p[1], alt: 0.002, name: st.n })
+    }
+    // Municípios (Brasil): de bem perto, os do estado no centro da tela.
+    if (alt < 0.45) {
+      const uf = ufAtCenter(c)
+      if (uf && !admin.muni[uf]) ensureAdmin('municipios', uf, `/api/geo/municipios?uf=${uf}`)
+      const muni = admin.muni[uf] ?? []
+      const near = muni.map((m) => [distKm(c, { lat: m.p[0], lng: m.p[1] }), m]).filter(([d]) => d < R).sort((a, b) => a[0] - b[0])
+      for (const [, m] of near.slice(0, 220)) for (const ring of m.r) out.paths.push({ points: ring.map(([lat, lng]) => ({ lat, lng, alt: 0.0011 })), color: 'rgba(150,215,255,0.2)', tip: m.n })
+      if (alt < 0.3) for (const [, m] of near.slice(0, 90)) out.labels.push({ key: `mun:${m.c}`, kind: 'muni', lat: m.p[0], lng: m.p[1], alt: 0.0015, name: m.n })
+    }
+    // Cidades: quanto mais perto, mais cidades menores aparecem.
+    if (alt < 1.1 && admin.cities) {
+      const maxRank = alt < 0.2 ? 10 : alt < 0.35 ? 8 : alt < 0.6 ? 6 : alt < 0.85 ? 4 : 3
+      let n = 0
+      const shown = new Set(out.labels.filter((l) => l.kind === 'muni').map((l) => l.name.toLowerCase()))
+      for (const [name, lat, lng, rank] of admin.cities) {
+        if (rank > maxRank || Math.abs(lat - c.lat) > R / 100) continue
+        if (distKm(c, { lat, lng }) > R) continue
+        if (shown.has(name.toLowerCase())) continue
+        out.labels.push({ key: `city:${name}:${lat}`, kind: 'city', lat, lng, alt: 0.002, name, rank })
+        if (++n >= 140) break
+      }
+    }
+    return out
+  }
+
+  let adminTimer = null
+  function scheduleAdmin() {
+    clearTimeout(adminTimer)
+    adminTimer = setTimeout(() => {
+      if (!world) return
+      world.pathsData(paths())
+      world.htmlElementsData(currentMarkers())
+    }, 120)
   }
 
   /** Depois de um voo automático (comando ou clique na lista), a câmera muda sem o evento de arrastar. */
@@ -300,6 +397,7 @@
     zoomTimer = setTimeout(() => {
       const alt = world.pointOfView().altitude
       if (state.mapStyle === 'auto') applyStyle()
+      scheduleAdmin()
       const level = alt > 1.8 ? 0 : alt > 0.9 ? 1 : 2
       if (level !== state.zoomLevel) {
         state.zoomLevel = level
@@ -568,8 +666,11 @@
       el.textContent = 'ISS'
     } else if (d.kind === 'place') {
       el.textContent = d.name
-    } else if (d.kind === 'country') {
+    } else if (d.kind === 'country' || d.kind === 'admin' || d.kind === 'muni') {
       el.textContent = d.name
+    } else if (d.kind === 'city') {
+      el.textContent = d.name
+      el.classList.toggle('big', d.rank <= 3)
     } else if (d.kind === 'webcam') {
       el.textContent = '📷'
     } else if (d.kind === 'radio') {
@@ -667,15 +768,18 @@
         list.push({ key: `launch:${l.id}`, kind: 'rocket', lat: l.lat, lng: l.lng, alt: 0.006, past, tip: `🚀 ${l.rocket} · ${l.mission || l.name} · ${past ? l.status : countdown(l.when)}` })
     }
     if (state.marker) list.push({ key: 'place', kind: 'place', ...state.marker, alt: 0.01 })
+    for (const l of state.adminLabels ?? []) list.push(l)
     return list
   }
 
   const STORM_COLORS = { Red: '#ff4d4d', Orange: '#ffa94d', Green: '#6fa8ff' }
   const siteKey = (l) => `${l.lat.toFixed(2)},${l.lng.toFixed(2)}`
 
-  /** Linhas do globo: ISS, órbita do satélite escolhido, rota dos furacões e cabos. */
+  /** Linhas do globo: divisas, ISS, órbita do satélite escolhido, rota dos furacões e cabos. */
   function paths() {
-    const list = []
+    const adm = adminLayers()
+    state.adminLabels = adm.labels
+    const list = [...adm.paths]
     if (state.layers.iss && state.iss?.path?.length)
       list.push({ points: state.iss.path.map((p) => ({ ...p, alt: 0.06 })), color: ['rgba(255,255,255,0.05)', 'rgba(56,225,255,0.8)'], dash: 0.02, gap: 0.008, animate: 30000 })
     if (state.layers.cabos)

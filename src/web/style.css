@@ -956,3 +956,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .map-style select { background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 6px; font: inherit; font-size: 12px; }
 .globe-credit { position: absolute; right: 10px; bottom: 6px; font-size: 10px; color: rgba(219, 231, 245, 0.6); pointer-events: none; text-shadow: 0 0 4px #000; }
 @media (max-width: 820px) { .globe-credit { bottom: auto; top: 54px; } }
+/* Nomes de perto: estados, cidades e municípios (não clicáveis, para não atrapalhar o arrastar). */
+.marker.admin, .marker.city, .marker.muni { pointer-events: none; white-space: nowrap; transform: translate(-50%, -50%); text-shadow: 0 0 3px #000, 0 0 6px #000; }
+.marker.admin { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(170, 225, 255, 0.75); }
+.marker.city { font-size: 11px; color: #e8f1fb; display: flex; align-items: center; gap: 4px; }
+.marker.city::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: #ffd36e; box-shadow: 0 0 4px #ffd36e; }
+.marker.city.big { font-size: 12px; font-weight: 600; }
+.marker.muni { font-size: 10px; color: rgba(220, 235, 250, 0.7); }
+.marker.admin::after, .marker.city::after, .marker.muni::after { display: none; }
