@@ -38,7 +38,7 @@
   async function loadWorld(place = worldPlace) {
     worldPlace = place
     $('cams-world-input').value = place
-    world = { cameras: [], total: 0, where: '', loading: true }
+    world = { cameras: [], live: [], total: 0, where: '', loading: true }
     renderGroups()
     renderGrid()
     try {
@@ -56,7 +56,7 @@
     const q = $('cams-search').value.trim().toLowerCase()
     const list =
       group === 'mundo'
-        ? (world?.cameras ?? []).map((c) => ({ ...c, group: 'mundo' }))
+        ? [...(world?.live ?? []), ...(world?.cameras ?? [])].map((c) => ({ ...c, group: 'mundo' }))
         : groups.filter((g) => group === 'todas' || g.key === group).flatMap((g) => g.cameras.map((c) => ({ ...c, group: g.key })))
     return q ? list.filter((c) => `${c.name} ${c.city}`.toLowerCase().includes(q)) : list
   }
@@ -67,7 +67,7 @@
     const items = [
       { key: 'todas', label: 'Todas as locais', count: total },
       ...groups.map((g) => ({ key: g.key, label: g.label, count: g.cameras.length, error: g.error })),
-      { key: 'mundo', label: '🌎 Mundo', count: world?.total ? world.total.toLocaleString('pt-BR') : '', error: world?.error }
+      { key: 'mundo', label: '🌎 Mundo', count: world ? (world.live?.length ?? 0) + (world.cameras?.length ?? 0) || '' : '', error: world?.error && !world?.live?.length ? world.error : undefined }
     ]
     ul.innerHTML = items
       .map((g) => `<li class="${g.key === group ? 'active' : ''}" data-group="${esc(g.key)}"><span>${esc(g.label)}</span><em>${g.count}</em>${g.error ? `<small>${esc(g.error)}</small>` : ''}</li>`)
@@ -90,7 +90,19 @@
   const bust = (url) => url + (url.includes('?') ? '&' : '?') + '_=' + Date.now()
 
   /** Elemento de mídia de uma câmera. big = ampliada (vídeo contínuo e controles). */
+  /** É vídeo ao vivo de verdade? (as do Windy, quase sempre, são fotos que se atualizam.) */
+  const isLiveCam = (cam) => cam.kind === 'youtube' || cam.kind === 'hls' || cam.kind === 'mjpeg' || cam.isLive === true
+
   function media(cam, big) {
+    if (cam.kind === 'youtube' && !big) {
+      // No mosaico: a capa da live (leve); o vídeo abre ao clicar.
+      const img = document.createElement('img')
+      img.referrerPolicy = 'no-referrer'
+      img.alt = cam.name
+      img.loading = 'lazy'
+      img.src = cam.snapshot ?? `https://i.ytimg.com/vi/${encodeURIComponent(cam.url)}/hqdefault.jpg`
+      return img
+    }
     if (cam.kind === 'youtube') {
       const f = document.createElement('iframe')
       f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(cam.url)}?autoplay=1&mute=1&playsinline=1&rel=0${big ? '' : '&controls=0'}`
@@ -158,7 +170,15 @@
     const grid = $('cams-grid')
     stopMedia(grid)
     $('cams-world').hidden = group !== 'mundo'
-    $('cams-world-where').textContent = group === 'mundo' && world?.where ? `${world.total.toLocaleString('pt-BR')} câmeras ${world.where}` : ''
+    $('cams-world-where').textContent =
+      group === 'mundo' && world && !world.loading
+        ? [
+            world.live?.length ? `${world.live.length} ao vivo (YouTube)` : world.liveError === 'sem YOUTUBE_KEY' ? 'ao vivo: falta YOUTUBE_KEY' : world.liveError ? `ao vivo: ${world.liveError}` : 'nenhuma live agora',
+            world.total ? `${world.total.toLocaleString('pt-BR')} fotos (Windy) ${world.where}` : world.error ? `fotos: ${world.error}` : ''
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : ''
     const list = current()
     const pages = Math.max(1, Math.ceil(list.length / perPage))
     page = Math.min(page, pages - 1)
@@ -192,9 +212,10 @@
       label.className = 'cam-label'
       label.innerHTML = `<b>${esc(cam.name)}</b>${cam.city ? `<small>${esc(cam.city)}</small>` : ''}`
       const live = document.createElement('i')
-      live.className = 'live'
-      live.textContent = 'AO VIVO'
+      live.className = isLiveCam(cam) ? 'live' : 'live photo'
+      live.textContent = isLiveCam(cam) ? 'AO VIVO' : 'FOTO'
       tile.append(label, live)
+      if (cam.kind === 'youtube') tile.classList.add('yt')
       if (cam.group === 'minhas') {
         const del = document.createElement('button')
         del.className = 'cam-del'

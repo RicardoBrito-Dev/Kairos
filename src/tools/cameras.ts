@@ -2,6 +2,7 @@
 
 import { allCameras } from '../cameras.ts'
 import { camsForPlace, popularCams, windyKey } from '../windy.ts'
+import { liveCams, youtubeKey } from '../youtube.ts'
 import { emitUi, hasUi } from '../ui.ts'
 import { normalize, text, tool } from './tool.ts'
 
@@ -33,9 +34,15 @@ export const cameras = tool(
 )
 
 async function worldCams(place: string): Promise<string> {
-  if (!windyKey()) return 'Para câmeras do mundo, falta a chave grátis do Windy: o usuário cria em api.windy.com/keys (Webcams API) e coloca WINDY_KEY no .env. Explique isso em uma frase.'
-  const found = place.trim() ? await camsForPlace(place) : await popularCams()
+  if (!windyKey() && !youtubeKey())
+    return 'Para câmeras do mundo, faltam as chaves grátis: WINDY_KEY (fotos, api.windy.com/keys) e YOUTUBE_KEY (vídeo ao vivo, Google Cloud). Explique em uma frase.'
+  const [photos, live] = await Promise.allSettled([windyKey() ? (place.trim() ? camsForPlace(place) : popularCams()) : Promise.reject(new Error('sem chave')), youtubeKey() ? liveCams(place) : Promise.resolve([])])
   emitUi({ tab: 'cameras', group: 'mundo', place: place.trim() })
-  if (!found.cameras.length) return `Não encontrei câmeras públicas ${found.where}.`
-  return `${found.total.toLocaleString('pt-BR')} câmeras ${found.where} (Windy). Algumas: ${found.cameras.slice(0, 6).map((c) => `${c.name}${c.city ? ` (${c.city})` : ''}`).join('; ')}.${hasUi() ? ' Já estão na tela, na aba Câmeras.' : ''}`
+  const lives = live.status === 'fulfilled' ? live.value : []
+  const p = photos.status === 'fulfilled' ? photos.value : null
+  const parts = [
+    lives.length ? `${lives.length} ao vivo no YouTube: ${lives.slice(0, 4).map((c) => c.name).join('; ')}.` : youtubeKey() ? 'Nenhuma live do YouTube encontrada agora.' : 'Sem YOUTUBE_KEY, não há vídeo ao vivo (só fotos).',
+    p?.cameras.length ? `${p.total.toLocaleString('pt-BR')} câmeras de foto (Windy) ${p.where}.` : ''
+  ]
+  return parts.filter(Boolean).join(' ') + (hasUi() ? ' Já está na tela, na aba Câmeras.' : '')
 }

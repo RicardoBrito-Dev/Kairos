@@ -9,6 +9,8 @@ Ideias combinadas para depois. Marcar `[x]` ao terminar.
       atualizar a cada 1 min (sem conta: a cada 5 min, 400 créditos por dia).
 - [ ] **Chave grátis do Windy**: criar em api.windy.com/keys (Webcams API) e colocar `WINDY_KEY` no `.env`
       para as câmeras do mundo todo funcionarem.
+- [ ] **Chave grátis do YouTube**: Google Cloud Console > criar projeto > ativar "YouTube Data API v3" >
+      Credenciais > Criar chave de API; colocar `YOUTUBE_KEY` no `.env` (vídeo ao vivo do mundo todo).
 - [ ] **Voz**: o Kairos falar as respostas (vozes pt-BR do Windows) e ouvir pelo microfone
       (Whisper no Groq). Esperando ter microfone.
 - [ ] **Electron**: ícone na bandeja e atalho global (ex.: `Ctrl+Alt+K`) para chamar o Kairos

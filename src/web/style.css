@@ -425,6 +425,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .cam-label small { display: block; color: rgba(255, 255, 255, 0.6); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cam .live { position: absolute; top: 8px; left: 8px; z-index: 1; font-style: normal; font-size: 9px; font-weight: 700; letter-spacing: 0.1em; color: #fff; background: rgba(220, 40, 60, 0.85); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
 .cam .live::before { content: '● '; animation: blink 1.6s infinite; }
+.cam .live.photo { background: rgba(20, 30, 50, 0.85); color: var(--muted); }
+.cam .live.photo::before { content: '◷ '; animation: none; }
+.cam.yt::before { content: '▶'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 34px; color: rgba(255, 255, 255, 0.85); text-shadow: 0 0 18px #000; z-index: 1; pointer-events: none; }
 .cam-del { position: absolute; top: 6px; right: 6px; z-index: 2; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, 0.6); color: #fff; opacity: 0; transition: opacity 0.2s; }
 .cam:hover .cam-del { opacity: 1; }
 .cam-big { position: absolute; inset: 0; z-index: 5; background: rgba(2, 5, 11, 0.96); display: flex; flex-direction: column; padding: 14px; gap: 10px; }

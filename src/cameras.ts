@@ -29,6 +29,8 @@ export interface Camera {
   player?: string
   /** Página da câmera na fonte (crédito). */
   link?: string
+  /** Só para as do Windy: true quando a câmera tem vídeo ao vivo (a maioria é foto). */
+  isLive?: boolean
 }
 
 // ---------------------------------------------------------------------------

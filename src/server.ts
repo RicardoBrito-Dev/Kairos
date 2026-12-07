@@ -18,6 +18,7 @@ import { news, quotes, weather } from './painel.ts'
 import { pcDetails } from './pc.ts'
 import { addUserCamera, allCameras, removeUserCamera } from './cameras.ts'
 import { camsForPlace, camsNear, popularCams } from './windy.ts'
+import { liveCams, youtubeKey } from './youtube.ts'
 import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
 import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
 
@@ -196,14 +197,21 @@ const server = createServer(async (req, res) => {
         const place = url.searchParams.get('lugar')?.trim()
         const lat = Number(url.searchParams.get('lat'))
         const lng = Number(url.searchParams.get('lng'))
-        const result = place
-          ? await camsForPlace(place)
-          : url.searchParams.has('lat') && Number.isFinite(lat) && Number.isFinite(lng)
-            ? await camsNear(lat, lng, Number(url.searchParams.get('raio')) || 150, 'perto do centro da tela')
-            : await popularCams()
-        return json(res, 200, result)
+        const byPoint = !place && url.searchParams.has('lat') && Number.isFinite(lat) && Number.isFinite(lng)
+        // Fotos (Windy) e vídeo ao vivo (YouTube) em paralelo; se um falhar, o outro aparece.
+        const [photos, live] = await Promise.allSettled([
+          place ? camsForPlace(place) : byPoint ? camsNear(lat, lng, Number(url.searchParams.get('raio')) || 150, 'perto do centro da tela') : popularCams(),
+          byPoint || !youtubeKey() ? Promise.resolve(null) : liveCams(place ?? '')
+        ])
+        const p = photos.status === 'fulfilled' ? photos.value : { cameras: [], total: 0, where: place ?? '' }
+        return json(res, 200, {
+          ...p,
+          error: photos.status === 'rejected' ? (photos.reason as Error).message : undefined,
+          live: live.status === 'fulfilled' ? (live.value ?? []) : [],
+          liveError: live.status === 'rejected' ? (live.reason as Error).message : !youtubeKey() && !byPoint ? 'sem YOUTUBE_KEY' : undefined
+        })
       } catch (e) {
-        return json(res, 200, { cameras: [], total: 0, where: '', error: (e as Error).message })
+        return json(res, 200, { cameras: [], total: 0, where: '', error: (e as Error).message, live: [] })
       }
     }
     if (req.method === 'GET' && url.pathname === '/api/cameras') return json(res, 200, await allCameras(url.searchParams.has('atualizar')))

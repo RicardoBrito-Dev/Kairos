@@ -38,6 +38,7 @@ function toCamera(w: any): Camera | null {
     url: img,
     snapshot: img,
     player: player || undefined,
+    isLive: Boolean(w.player?.live),
     lat: loc.latitude,
     lng: loc.longitude,
     link: w.urls?.detail

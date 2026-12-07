@@ -62,7 +62,7 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 - Câmeras públicas de **Campos dos Goytacazes** (Censanet: Pelinca, Ponte da Lapa, 28 de Março…), já incluídas.
 - **Minhas câmeras**: cole o link de uma live do YouTube, de um vídeo MJPEG, de uma foto JPG que se atualiza ou de um vídeo `.m3u8`. Ficam salvas em `%APPDATA%\kairos\cameras.json`.
 - Mosaico 2×2, 3×3 ou 4×4 com busca e páginas; no mosaico as câmeras de Campos mostram uma foto que se renova a cada 4 s (o navegador só abre 6 vídeos por site ao mesmo tempo) e, clicando, o vídeo ao vivo em tela grande (`Esc` fecha).
-- **Mundo** (Windy Webcams): dezenas de milhares de câmeras públicas, busca por país ou cidade, e a camada "Câmeras do mundo" no globo (📷). Precisa da chave grátis em api.windy.com/keys (Webcams API) no `.env` como `WINDY_KEY`. No plano grátis os links das imagens vencem em 10 min, então a lista é renovada sozinha.
+- **Mundo**: busca por país ou cidade. Primeiro vêm as **lives do YouTube** (vídeo ao vivo de verdade; precisa de `YOUTUBE_KEY`, grátis no Google Cloud com a "YouTube Data API v3" ativada), depois as **fotos do Windy** (dezenas de milhares de câmeras que se atualizam a cada poucos minutos, marcadas como FOTO), e a camada "Câmeras do mundo" no globo (📷). Precisa da chave grátis em api.windy.com/keys (Webcams API) no `.env` como `WINDY_KEY`. No plano grátis os links das imagens vencem em 10 min, então a lista é renovada sozinha.
 - No chat: "abre as câmeras de Campos", "mostra a câmera da Pelinca", "câmeras do Japão", "câmeras de Paris".
 
 A página só aceita conexões do próprio PC e usa um token aleatório a cada vez que abre, então outros sites não conseguem mandar comandos para o Kairos.
