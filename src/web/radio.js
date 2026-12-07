@@ -37,6 +37,8 @@
 
   async function play(radio) {
     stop(false)
+    // Desliga a TV, para não tocarem as duas juntas.
+    document.getElementById('tv-close')?.click()
     current = radio
     $('player').hidden = false
     $('player-name').textContent = radio.name

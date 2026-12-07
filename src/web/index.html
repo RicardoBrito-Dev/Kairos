@@ -61,6 +61,7 @@
           <button class="tab" data-tab="painel" role="tab">Painel</button>
           <button class="tab" data-tab="cameras" role="tab">Câmeras</button>
           <button class="tab" data-tab="notas" role="tab">Notas</button>
+          <button class="tab" data-tab="tv" role="tab">TV</button>
           <button class="tab soon" data-tab="dia" role="tab" title="Em breve">Dia a dia</button>
         </nav>
 
@@ -198,6 +199,37 @@
           </div>
         </div>
 
+        <div class="view" data-view="tv">
+          <div class="tv">
+            <div class="tv-bar">
+              <div class="seg" id="tv-sections">
+                <button data-section="aovivo" class="on">📺 Ao vivo</button>
+                <button data-section="filmes">🎬 Filmes</button>
+              </div>
+              <small class="credit">Canais públicos e gratuitos (iptv-org) · filmes em domínio público (Internet Archive)</small>
+            </div>
+            <div class="tv-dock" id="tv-dock"><span>Escolha um canal ou filme abaixo</span></div>
+            <section class="tv-section" id="tv-live">
+              <div class="tv-filters">
+                <select id="tv-country"><option value="BR">Brasil</option></select>
+                <select id="tv-category"><option value="all">Todas as categorias</option></select>
+                <input id="tv-q" type="search" placeholder="Buscar canal…" />
+                <span class="tv-count" id="tv-count"></span>
+              </div>
+              <div class="tv-grid" id="tv-grid"></div>
+            </section>
+            <section class="tv-section" id="tv-films" hidden>
+              <form class="tv-filters" id="tv-movie-form">
+                <input id="tv-movie-q" type="search" placeholder="Buscar filme (ex.: Nosferatu, Chaplin, zombie)…" />
+                <button type="submit" class="ghost small-btn">Buscar</button>
+                <span class="tv-count" id="tv-movie-count"></span>
+              </form>
+              <div class="chips-row" id="tv-genres"></div>
+              <div class="movie-grid" id="tv-movies"></div>
+            </section>
+          </div>
+        </div>
+
         <div class="view" data-view="soon">
           <div class="soon-box">
             <h2 id="soon-title">Em breve</h2>
@@ -214,6 +246,16 @@
       </section>
     </main>
 
+    <div class="tv-stage" id="tv-stage" hidden>
+      <header>
+        <div><b id="tv-title"></b><small id="tv-sub"></small></div>
+        <button class="ghost small-btn" id="tv-mini-btn" type="button">⤡ Canto</button>
+        <button class="ghost small-btn" id="tv-close" type="button">✕</button>
+      </header>
+      <div class="tv-media" id="tv-media"></div>
+      <small class="tv-status" id="tv-status"></small>
+    </div>
+
     <div class="toast" id="toast" role="status"></div>
     <script src="app.js"></script>
     <script src="radio.js"></script>
@@ -221,5 +263,6 @@
     <script src="painel.js"></script>
     <script src="notas.js"></script>
     <script src="cameras.js"></script>
+    <script src="tv.js"></script>
   </body>
 </html>

@@ -20,6 +20,8 @@ import { addUserCamera, allCameras, removeUserCamera } from './cameras.ts'
 import { camsForPlace, camsNear, popularCams } from './windy.ts'
 import { liveCams, youtubeKey } from './youtube.ts'
 import { clickRadio, radioById, radiosCompact, searchRadios } from './radios.ts'
+import { CATEGORIES, GENRES, channelById, channelCountries, fetchForProxy, proxyAllowed, rewritePlaylist, searchChannels, searchMovies } from './tv.ts'
+import { Readable } from 'node:stream'
 import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
 import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
 
@@ -160,6 +162,29 @@ async function notesRoute(req: IncomingMessage, res: ServerResponse, url: URL): 
   }
 }
 
+/** Repasse do vídeo da TV: só endereços da lista de canais (ou apontados pelas playlists deles). */
+async function tvProxy(res: ServerResponse, target: string): Promise<void> {
+  if (!proxyAllowed(target)) return json(res, 403, { error: 'endereço fora da lista de canais' })
+  let upstream: Response
+  try {
+    upstream = await fetchForProxy(target)
+  } catch (e) {
+    return json(res, 502, { error: (e as Error).message })
+  }
+  if (!upstream.ok || !upstream.body) return json(res, upstream.status || 502, { error: `o canal respondeu ${upstream.status}` })
+  const type = upstream.headers.get('content-type') ?? ''
+  const finalUrl = upstream.url || target
+  if (/mpegurl/i.test(type) || /\.m3u8?(\?|$)/i.test(finalUrl)) {
+    const text = await upstream.text()
+    res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' })
+    return void res.end(rewritePlaylist(text, finalUrl, TOKEN))
+  }
+  res.writeHead(200, { 'Content-Type': type || 'application/octet-stream', 'Cache-Control': 'no-store' })
+  Readable.fromWeb(upstream.body as any)
+    .on('error', () => res.end())
+    .pipe(res)
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
@@ -192,6 +217,34 @@ const server = createServer(async (req, res) => {
       })
     }
     if (req.method === 'GET' && url.pathname === '/api/pc') return json(res, 200, await pcDetails())
+    if (req.method === 'GET' && url.pathname === '/api/tv/repasse') return await tvProxy(res, url.searchParams.get('u') ?? '')
+    if (req.method === 'GET' && url.pathname === '/api/tv/canais') {
+      try {
+        const p = url.searchParams
+        return json(res, 200, await searchChannels({ country: p.get('pais') ?? '', category: p.get('categoria') ?? '', q: p.get('q') ?? '' }))
+      } catch (e) {
+        return json(res, 502, { error: (e as Error).message })
+      }
+    }
+    if (req.method === 'GET' && url.pathname === '/api/tv/canal') {
+      const c = await channelById(url.searchParams.get('id') ?? '').catch(() => null)
+      return c ? json(res, 200, c) : json(res, 404, { error: 'canal não encontrado' })
+    }
+    if (req.method === 'GET' && url.pathname === '/api/tv/filtros') {
+      try {
+        return json(res, 200, { countries: await channelCountries(), categories: CATEGORIES, genres: Object.keys(GENRES) })
+      } catch (e) {
+        return json(res, 502, { error: (e as Error).message })
+      }
+    }
+    if (req.method === 'GET' && url.pathname === '/api/tv/filmes') {
+      try {
+        const p = url.searchParams
+        return json(res, 200, await searchMovies({ q: p.get('q') ?? '', genre: p.get('genero') ?? '', page: Number(p.get('pagina')) || 1 }))
+      } catch (e) {
+        return json(res, 502, { error: (e as Error).message })
+      }
+    }
     if (req.method === 'GET' && url.pathname === '/api/radios') {
       try {
         return json(res, 200, await radiosCompact())

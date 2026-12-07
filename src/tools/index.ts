@@ -11,6 +11,7 @@ import { esquecer, lembrar, oQueSei } from './memoria.ts'
 import { globo } from './globo.ts'
 import { cameras } from './cameras.ts'
 import { radio } from './radio.ts'
+import { tv } from './tv.ts'
 import { cotacoes, ultimasNoticias } from './painel.ts'
 import { mapaDoTempo } from './mapaTempo.ts'
 import { energia, executarPowershell, statusDoPc } from './sistema.ts'
@@ -21,6 +22,7 @@ export const TOOLS: Tool[] = [
   globo,
   cameras,
   radio,
+  tv,
   cotacoes,
   mapaDoTempo,
   ultimasNoticias,

@@ -55,6 +55,14 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 
 **Rádios.** Camada "Rádios" no globo (~12 mil rádios com localização; pontinhos de longe, 📻 de perto). Clicou, tocou: o player fica na lateral, com pausar, volume e parar, e continua tocando ao trocar de aba. A lista com localização é baixada uma vez por dia e guardada em `%APPDATA%\kairos\radios.json`.
 
+**TV.** Aba com duas seções:
+
+- **Ao vivo**: canais públicos e gratuitos do mundo todo (lista aberta iptv-org, sem canais adultos), começando pelo Brasil, com filtro por país e categoria e busca. Se um link não abre, tenta o próximo; se nenhum abre, marca o canal como fora do ar. Canais pagos não existem aqui.
+- **Filmes**: longas em domínio público do Internet Archive (clássicos, terror, faroeste, ficção…), com gêneros, busca e "carregar mais".
+- O player encaixa na aba e, ao trocar de aba, vai para o canto e continua tocando. Rádio e TV não tocam juntas.
+- O vídeo dos canais passa pelo próprio Kairos (muitos canais não liberam o navegador tocar direto), mas só para endereços da lista de canais.
+- No chat: "coloca um canal de notícias", "TV do Japão", "um filme de terror", "desliga a TV".
+
 **Abas, etapa 2: Painel do dia e Notas.**
 
 - **Painel**: saudação, clima com previsão de 5 dias (Open-Meteo), dólar, euro, bitcoin e ethereum (AwesomeAPI), card **Seu PC** (atualiza a cada 5 s: processador, memória, temperatura do processador (exata com o LibreHardwareMonitor aberto, aproximada sem ele), placa de vídeo NVIDIA com VRAM e temperatura, discos, apps que mais usam memória, rede, bateria e sistema), e as manchetes do Brasil (Google Notícias). Card **Mapa do tempo** com o mapa animado do Windy (vento, chuva, nuvens, temperatura, radar), centrado na sua cidade; dá para esconder. Atualiza sozinho a cada 2 min. No chat: "mostra o mapa de chuva", "como tá o PC?", "quanto tá o dólar?", "quais as notícias?", "notícias do Flamengo".
@@ -140,5 +148,5 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 3. ~~Memória~~ (feito)
 4. Voz: ouvir (Whisper no Groq) e falar
 5. ~~Interface~~ (feito; Electron com bandeja e atalho global fica para depois)
-6. Abas: ~~Globo~~ · ~~Painel do dia e Notas~~ · ~~Câmeras ao vivo~~ (feito) · Dia a dia (música, Xeque Mate, canal)
+6. Abas: ~~Globo~~ · ~~Painel do dia e Notas~~ · ~~Câmeras ao vivo~~ · ~~TV~~ (feito) · Dia a dia (música, Xeque Mate, canal)
 7. Voz e Electron (bandeja e atalho global)

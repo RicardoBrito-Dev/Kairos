@@ -1,0 +1,415 @@
+// Aba TV: canais ao vivo (iptv-org) e filmes grátis (Internet Archive).
+//
+// O player (#tv-stage) é um só e fica fora das abas: na aba TV ele se encaixa no espaço
+// reservado (#tv-dock); fora dela, vira uma janelinha no canto e continua tocando.
+// Assim o vídeo nunca é recriado ao trocar de aba.
+
+;(() => {
+  const $ = (id) => document.getElementById(id)
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+  const api = (path) => window.KairosApi(path).then((r) => r.json())
+  const TOKEN = document.querySelector('meta[name="kairos-token"]').content
+  const HLS_LIB = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js'
+  const regionNames = (() => {
+    try {
+      return new Intl.DisplayNames(['pt-BR'], { type: 'region' })
+    } catch {
+      return null
+    }
+  })()
+  const countryName = (cc) => {
+    try {
+      return regionNames?.of(cc) ?? cc
+    } catch {
+      return cc
+    }
+  }
+
+  const state = {
+    section: 'aovivo',
+    country: 'BR',
+    category: 'all',
+    q: '',
+    channels: [],
+    total: 0,
+    filtersLoaded: false,
+    genre: 'todos',
+    movieQ: '',
+    movies: [],
+    moviePage: 1,
+    playing: null, // { kind: 'channel'|'movie', item }
+    mini: false,
+    active: false,
+    offline: new Set()
+  }
+
+  let hls = null
+  let video = null
+
+  // -------------------------------------------------------------------------
+  // Player (palco único)
+  // -------------------------------------------------------------------------
+
+  const stage = $('tv-stage')
+
+  /** Encaixa o palco no espaço da aba (ou no canto, se estiver em mini). */
+  function placeStage() {
+    if (!state.playing) {
+      stage.hidden = true
+      return
+    }
+    stage.hidden = false
+    const docked = state.active && !state.mini
+    stage.classList.toggle('mini', !docked)
+    $('tv-dock').classList.toggle('in-use', docked)
+    if (docked) {
+      const r = $('tv-dock').getBoundingClientRect()
+      Object.assign(stage.style, { top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${r.height}px` })
+    } else Object.assign(stage.style, { top: '', left: '', width: '', height: '' })
+  }
+
+  new ResizeObserver(placeStage).observe($('tv-dock'))
+  window.addEventListener('resize', placeStage)
+
+  function clearMedia() {
+    hls?.destroy()
+    hls = null
+    if (video) {
+      video.pause()
+      video.removeAttribute('src')
+      video.load()
+    }
+    video = null
+    $('tv-media').innerHTML = ''
+  }
+
+  function setInfo(title, sub) {
+    $('tv-title').textContent = title
+    $('tv-sub').textContent = sub
+  }
+
+  function loadHls() {
+    if (window.Hls) return Promise.resolve()
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script')
+      s.src = HLS_LIB
+      s.onload = resolve
+      s.onerror = () => reject(new Error('não consegui carregar o player de vídeo (sem internet?)'))
+      document.head.append(s)
+    })
+  }
+
+  const relay = (url) => `/api/tv/repasse?u=${encodeURIComponent(url)}&token=${TOKEN}`
+
+  /** Tenta os links do canal em ordem; se um não abrir, vai para o próximo. */
+  async function playChannel(channel) {
+    // Parar a rádio, para não tocarem as duas juntas.
+    window.KairosRadio?.stop()
+    clearMedia()
+    state.playing = { kind: 'channel', item: channel }
+    setInfo(channel.name, [countryName(channel.country), channel.categories.map((c) => window.KairosTvCategories?.[c] ?? c).join(', ')].filter(Boolean).join(' · '))
+    placeStage()
+    video = document.createElement('video')
+    video.controls = true
+    video.autoplay = true
+    video.playsInline = true
+    $('tv-media').append(video)
+    $('tv-status').textContent = 'Conectando…'
+    for (const [i, stream] of channel.streams.entries()) {
+      if (state.playing?.item !== channel) return
+      $('tv-status').textContent = channel.streams.length > 1 ? `Conectando (link ${i + 1} de ${channel.streams.length})…` : 'Conectando…'
+      const ok = await tryStream(stream.url)
+      if (ok) {
+        if (!video.muted) $('tv-status').textContent = ''
+        state.offline.delete(channel.id)
+        return
+      }
+    }
+    if (state.playing?.item !== channel) return
+    state.offline.add(channel.id)
+    $('tv-status').textContent = 'Esse canal está fora do ar agora. Escolha outro.'
+    document.querySelector(`.tv-card[data-id="${CSS.escape(channel.id)}"]`)?.classList.add('offline')
+  }
+
+  /** Um link: HLS (hls.js, ou o do próprio navegador) ou vídeo direto. Resolve true se tocou. */
+  async function tryStream(url) {
+    const isHls = /\.m3u8(\?|$)/i.test(url) || !/\.(mp4|webm|ts|mkv)(\?|$)/i.test(url)
+    // O hls.js só é baixado quando precisa (canal em HLS).
+    if (isHls && !window.Hls) await loadHls().catch(() => {})
+    return new Promise((resolve) => {
+      hls?.destroy()
+      hls = null
+      let done = false
+      const finish = (ok) => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        resolve(ok)
+      }
+      const timer = setTimeout(() => finish(false), 15_000)
+      video.onplaying = () => finish(true)
+      if (isHls && !window.Hls?.isSupported()) {
+        // Sem hls.js: tenta o HLS do próprio navegador (os links da playlist já levam o token).
+        if (!video.canPlayType('application/vnd.apple.mpegurl')) {
+          $('tv-status').textContent = 'Não consegui carregar o player de vídeo (sem internet?).'
+          return finish(false)
+        }
+        video.onerror = () => finish(false)
+        video.src = relay(url)
+        startPlayback()
+      } else if (isHls) {
+        hls = new window.Hls({ xhrSetup: (xhr) => xhr.setRequestHeader('X-Kairos-Token', TOKEN), enableWorker: true })
+        hls.on(window.Hls.Events.ERROR, (_e, data) => data.fatal && finish(false))
+        hls.loadSource(relay(url))
+        hls.attachMedia(video)
+        startPlayback()
+      } else {
+        video.onerror = () => finish(false)
+        video.src = relay(url)
+        startPlayback()
+      }
+    })
+  }
+
+  /** Se o navegador bloquear o som automático, começa mudo e avisa (em vez de parecer que o canal caiu). */
+  function startPlayback() {
+    video.play().catch((err) => {
+      if (err?.name !== 'NotAllowedError') return
+      video.muted = true
+      video.play().catch(() => {})
+      $('tv-status').textContent = 'Começou sem som: clique no alto-falante do vídeo para ouvir.'
+    })
+  }
+
+  function playMovie(movie) {
+    window.KairosRadio?.stop()
+    clearMedia()
+    state.playing = { kind: 'movie', item: movie }
+    setInfo(movie.title, [movie.year, 'Internet Archive · domínio público'].filter(Boolean).join(' · '))
+    $('tv-status').textContent = ''
+    const f = document.createElement('iframe')
+    f.src = movie.embed
+    f.allow = 'autoplay; fullscreen'
+    f.allowFullscreen = true
+    $('tv-media').append(f)
+    placeStage()
+  }
+
+  function stop() {
+    clearMedia()
+    state.playing = null
+    state.mini = false
+    placeStage()
+  }
+
+  $('tv-close').onclick = stop
+  $('tv-mini-btn').onclick = () => {
+    // Na aba TV: alterna entre encaixado e canto. Fora dela (já no canto): volta para a aba.
+    if (!state.active) return window.openTab?.('tv')
+    state.mini = !state.mini
+    $('tv-mini-btn').textContent = state.mini ? '⤢ Encaixar' : '⤡ Canto'
+    placeStage()
+  }
+
+  // -------------------------------------------------------------------------
+  // Ao vivo
+  // -------------------------------------------------------------------------
+
+  async function loadFilters() {
+    if (state.filtersLoaded) return
+    try {
+      const f = await api('/api/tv/filtros')
+      if (f.error) throw new Error(f.error)
+      window.KairosTvCategories = f.categories
+      $('tv-country').innerHTML =
+        `<option value="">Todos os países</option>` +
+        f.countries
+          .map((c) => ({ ...c, name: countryName(c.code) }))
+          .sort((a, b) => (a.code === 'BR' ? -1 : b.code === 'BR' ? 1 : a.name.localeCompare(b.name, 'pt-BR')))
+          .map((c) => `<option value="${esc(c.code)}">${esc(c.name)} (${c.count})</option>`)
+          .join('')
+      $('tv-country').value = state.country
+      $('tv-category').innerHTML = `<option value="all">Todas as categorias</option>` + Object.entries(f.categories).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('')
+      $('tv-category').value = state.category
+      $('tv-genres').innerHTML = f.genres
+        .map((g) => `<button class="chip-btn${g === state.genre ? ' on' : ''}" data-genre="${esc(g)}">${esc(GENRE_LABELS[g] ?? g)}</button>`)
+        .join('')
+      $('tv-genres')
+        .querySelectorAll('button')
+        .forEach(
+          (b) =>
+            (b.onclick = () => {
+              state.genre = b.dataset.genre
+              state.movieQ = ''
+              $('tv-movie-q').value = ''
+              loadMovies()
+            })
+        )
+      state.filtersLoaded = true
+    } catch (e) {
+      $('tv-grid').innerHTML = `<div class="tv-empty">Não consegui carregar a lista de canais: ${esc(e.message)}</div>`
+    }
+  }
+
+  const GENRE_LABELS = { todos: 'Todos', terror: 'Terror', faroeste: 'Faroeste', ficcao: 'Ficção científica', comedia: 'Comédia', drama: 'Drama', acao: 'Ação', suspense: 'Suspense', romance: 'Romance', animacao: 'Animação', guerra: 'Guerra', documentario: 'Documentário', noir: 'Noir' }
+
+  async function loadChannels() {
+    $('tv-grid').innerHTML = '<div class="tv-empty">Carregando canais… (na primeira vez demora um pouco: a lista do mundo é grande)</div>'
+    const p = new URLSearchParams({ pais: state.country, categoria: state.category, q: state.q })
+    const data = await api(`/api/tv/canais?${p}`).catch((e) => ({ error: e.message }))
+    if (data.error) {
+      $('tv-grid').innerHTML = `<div class="tv-empty">Não consegui carregar os canais: ${esc(data.error)}</div>`
+      return
+    }
+    state.channels = data.list
+    state.total = data.total
+    renderChannels()
+  }
+
+  function renderChannels() {
+    const grid = $('tv-grid')
+    $('tv-count').textContent = state.total > state.channels.length ? `${state.channels.length} de ${state.total}` : `${state.total} canais`
+    if (!state.channels.length) {
+      grid.innerHTML = '<div class="tv-empty">Nenhum canal com esses filtros.</div>'
+      return
+    }
+    grid.innerHTML = ''
+    for (const c of state.channels) {
+      const card = document.createElement('button')
+      card.className = `tv-card${state.offline.has(c.id) ? ' offline' : ''}${state.playing?.item?.id === c.id ? ' on' : ''}`
+      card.dataset.id = c.id
+      card.innerHTML = `<span class="tv-logo">${c.logo ? `<img src="${esc(c.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc(c.name.slice(0, 2).toUpperCase())}</span><b>${esc(c.name)}</b><small>${esc(c.categories.map((k) => window.KairosTvCategories?.[k] ?? k).slice(0, 2).join(', ') || countryName(c.country))}</small>`
+      card.querySelector('img')?.addEventListener('error', (e) => (e.target.parentElement.textContent = c.name.slice(0, 2).toUpperCase()))
+      card.onclick = () => {
+        document.querySelectorAll('.tv-card.on').forEach((x) => x.classList.remove('on'))
+        card.classList.add('on')
+        playChannel(c)
+      }
+      grid.append(card)
+    }
+  }
+
+  $('tv-country').onchange = (e) => {
+    state.country = e.target.value
+    loadChannels()
+  }
+  $('tv-category').onchange = (e) => {
+    state.category = e.target.value
+    loadChannels()
+  }
+  let searchTimer = null
+  $('tv-q').addEventListener('input', (e) => {
+    clearTimeout(searchTimer)
+    searchTimer = setTimeout(() => {
+      state.q = e.target.value.trim()
+      loadChannels()
+    }, 350)
+  })
+
+  // -------------------------------------------------------------------------
+  // Filmes
+  // -------------------------------------------------------------------------
+
+  async function loadMovies(append = false) {
+    if (!append) {
+      state.moviePage = 1
+      $('tv-movies').innerHTML = '<div class="tv-empty">Buscando filmes…</div>'
+    }
+    document.querySelectorAll('#tv-genres button').forEach((b) => b.classList.toggle('on', b.dataset.genre === state.genre && !state.movieQ))
+    const p = new URLSearchParams({ q: state.movieQ, genero: state.movieQ ? '' : state.genre, pagina: String(state.moviePage) })
+    const data = await api(`/api/tv/filmes?${p}`).catch((e) => ({ error: e.message }))
+    if (data.error) {
+      $('tv-movies').innerHTML = `<div class="tv-empty">Não consegui buscar filmes: ${esc(data.error)}</div>`
+      return
+    }
+    state.movies = append ? state.movies.concat(data.list) : data.list
+    $('tv-movie-count').textContent = `${data.total.toLocaleString('pt-BR')} filmes`
+    renderMovies(data.total)
+  }
+
+  function renderMovies(total) {
+    const grid = $('tv-movies')
+    if (!state.movies.length) {
+      grid.innerHTML = '<div class="tv-empty">Nenhum filme encontrado. O acervo é de filmes antigos, em domínio público.</div>'
+      return
+    }
+    grid.innerHTML = ''
+    for (const m of state.movies) {
+      const card = document.createElement('button')
+      card.className = 'movie-card'
+      card.title = m.description
+      card.innerHTML = `<span class="poster"><img src="${esc(m.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer"></span><b>${esc(m.title)}</b><small>${esc(m.year)}</small>`
+      card.onclick = () => playMovie(m)
+      grid.append(card)
+    }
+    if (state.movies.length < total) {
+      const more = document.createElement('button')
+      more.className = 'ghost tv-more'
+      more.textContent = 'Carregar mais'
+      more.onclick = () => {
+        state.moviePage++
+        loadMovies(true)
+      }
+      grid.append(more)
+    }
+  }
+
+  $('tv-movie-form').addEventListener('submit', (e) => {
+    e.preventDefault()
+    state.movieQ = $('tv-movie-q').value.trim()
+    loadMovies()
+  })
+
+  // -------------------------------------------------------------------------
+  // Seções e ligação com a página
+  // -------------------------------------------------------------------------
+
+  function showSection(name) {
+    state.section = name
+    document.querySelectorAll('#tv-sections button').forEach((b) => b.classList.toggle('on', b.dataset.section === name))
+    $('tv-live').hidden = name !== 'aovivo'
+    $('tv-films').hidden = name !== 'filmes'
+    if (name === 'filmes' && !state.movies.length) loadMovies()
+    if (name === 'aovivo' && !state.channels.length) loadChannels()
+  }
+
+  document.querySelectorAll('#tv-sections button').forEach((b) => (b.onclick = () => showSection(b.dataset.section)))
+
+  window.KairosTv = {
+    async activate() {
+      state.active = true
+      state.mini = false
+      $('tv-mini-btn').textContent = '⤡ Canto'
+      await loadFilters()
+      showSection(state.section)
+      requestAnimationFrame(placeStage)
+    },
+    deactivate() {
+      state.active = false
+      $('tv-mini-btn').textContent = '⤢ Voltar'
+      placeStage()
+    },
+    /** Pedido vindo do Kairos (ferramenta tv). */
+    async handle(event) {
+      if (event.tv === 'stop') return stop()
+      await loadFilters()
+      if (event.movie) {
+        if (event.genre) state.genre = event.genre
+        if (event.q) state.movieQ = event.q
+        showSection('filmes')
+        playMovie(event.movie)
+        return
+      }
+      if (event.channel) {
+        state.country = event.country ?? state.country
+        state.category = event.category || 'all'
+        $('tv-country').value = state.country
+        $('tv-category').value = state.category
+        showSection('aovivo')
+        await loadChannels()
+        const c = state.channels.find((x) => x.id === event.channel) ?? (await api(`/api/tv/canal?id=${encodeURIComponent(event.channel)}`).catch(() => null))
+        if (c && !c.error) playChannel(c)
+      }
+    }
+  }
+})()

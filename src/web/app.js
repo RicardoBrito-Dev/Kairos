@@ -20,6 +20,7 @@ const STEP_LABELS = {
   globo: 'Olhando o globo',
   cotacoes: 'Vendo as cotações',
   radio: 'Procurando a rádio',
+  tv: 'Procurando na TV',
   mapa_do_tempo: 'Abrindo o mapa do tempo',
   cameras: 'Abrindo as câmeras',
   ultimas_noticias: 'Lendo as notícias',
@@ -223,7 +224,7 @@ $('clear').onclick = async () => {
 
 const SOON = { dia: 'Dia a dia' }
 /** Abas com código próprio (cada uma liga e desliga suas atualizações). */
-const MODULES = { globo: () => window.KairosGlobe, painel: () => window.KairosPainel, notas: () => window.KairosNotas, cameras: () => window.KairosCameras }
+const MODULES = { globo: () => window.KairosGlobe, painel: () => window.KairosPainel, notas: () => window.KairosNotas, cameras: () => window.KairosCameras, tv: () => window.KairosTv }
 
 // openTab é global (função no topo do script): o globo também usa, no botão "Abrir na aba Câmeras".
 function openTab(name) {
@@ -296,12 +297,14 @@ events.onmessage = (e) => {
     // switch: false = só atualiza a aba, sem trocar (ex.: cotação pedida no meio da conversa).
     if (event.switch === false) return window.KairosPainel?.refresh()
     if (event.player === 'stop') window.KairosRadio?.stop()
+    if (event.tv === 'stop') window.KairosTv?.handle(event)
     if (event.radio) window.KairosRadio?.play(event.radio)
     if (!event.tab) return
     openTab(event.tab)
     if (event.tab === 'globo') window.KairosGlobe?.handle(event)
     if (event.tab === 'cameras') window.KairosCameras?.handle(event)
     if (event.tab === 'painel') window.KairosPainel?.handle(event)
+    if (event.tab === 'tv') window.KairosTv?.handle(event)
   } else if (event.type === 'learn') {
     toast(`🧠 Aprendi: ${event.facts.join('; ')}`)
     refreshFacts(event.facts)
