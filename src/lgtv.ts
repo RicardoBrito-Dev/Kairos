@@ -14,6 +14,7 @@ import { networkInterfaces } from 'node:os'
 import { dataDir } from './memory.ts'
 import { isWindows, run } from './os.ts'
 import { openSocket, type MiniSocket } from './ws.ts'
+import { connect as netConnect } from 'node:net'
 
 const SIGNATURE =
   'eyJhbGdvcml0aG0iOiJSU0EtU0hBMjU2Iiwia2V5SWQiOiJ0ZXN0LXNpZ25pbmctY2VydCIsInNpZ25hdHVyZVZlcnNpb24iOjF9.hrVRgjCwXVvE2OOSpDZ58hR' +
@@ -93,31 +94,79 @@ export function savedTv(): Saved {
 // Achar a TV na rede (SSDP)
 // ---------------------------------------------------------------------------
 
-export function discover(waitMs = 3000): Promise<{ ip: string; name: string }[]> {
+/** Endereços IPv4 da rede de casa (sem Tailscale, VPNs e adaptadores virtuais). */
+export function homeAddresses(): { address: string; netmask: string }[] {
+  const out: { address: string; netmask: string }[] = []
+  for (const [name, list] of Object.entries(networkInterfaces()))
+    for (const a of list ?? [])
+      if (a.family === 'IPv4' && !a.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a.address) && !/tailscale|vethernet|virtualbox|vmware|hyper-v|wsl|radmin|zerotier|hamachi|vpn/i.test(name))
+        out.push({ address: a.address, netmask: a.netmask })
+  return out
+}
+
+/**
+ * Acha TVs LG: pergunta por SSDP em cada placa de rede de casa (no Windows, com Tailscale ou
+ * VPN instalados, a pergunta saía pela placa errada) e, se ninguém responder, testa as portas
+ * da TV (3001/3000) em cada endereço da rede.
+ */
+export async function discover(waitMs = 3000): Promise<{ ip: string; name: string }[]> {
+  const viaSsdp = await ssdp(waitMs)
+  if (viaSsdp.length) return viaSsdp
+  return sweep()
+}
+
+function ssdp(waitMs: number): Promise<{ ip: string; name: string }[]> {
+  const found = new Map<string, string>()
+  const query = (st: string) =>
+    Buffer.from(`M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ${st}\r\n\r\n`)
+  const addrs = homeAddresses().map((a) => a.address)
+  const binds = addrs.length ? addrs : ['0.0.0.0']
   return new Promise((resolve) => {
-    const found = new Map<string, string>()
-    const sock = createSocket({ type: 'udp4', reuseAddr: true })
-    const finish = () => {
-      try {
-        sock.close()
-      } catch {
-        /* já fechado */
-      }
+    const socks = binds.map((addr) => {
+      const sock = createSocket({ type: 'udp4', reuseAddr: true })
+      sock.on('error', () => {})
+      sock.on('message', (msg, rinfo) => {
+        const text = msg.toString('latin1')
+        if (/webos-second-screen|webOS|LG Smart|LGE|\bLG\b/i.test(text)) found.set(rinfo.address, text.match(/^SERVER:\s*(.+)$/im)?.[1]?.trim() ?? 'TV LG')
+      })
+      sock.bind(0, addr === '0.0.0.0' ? undefined : addr, () => {
+        try {
+          if (addr !== '0.0.0.0') sock.setMulticastInterface(addr)
+        } catch {
+          /* sem multicast nessa placa */
+        }
+        for (let i = 0; i < 3; i++)
+          setTimeout(() => {
+            for (const st of ['urn:lge-com:service:webos-second-screen:1', 'urn:schemas-upnp-org:device:MediaRenderer:1'])
+              sock.send(query(st), 1900, '239.255.255.250', () => {})
+          }, i * 300)
+      })
+      return sock
+    })
+    setTimeout(() => {
+      for (const s of socks)
+        try {
+          s.close()
+        } catch {
+          /* já fechado */
+        }
       resolve([...found].map(([ip, name]) => ({ ip, name })))
-    }
-    sock.on('error', finish)
-    sock.on('message', (msg, rinfo) => {
-      const text = msg.toString('latin1')
-      if (/webos-second-screen|LG Smart TV|webOS/i.test(text)) found.set(rinfo.address, text.match(/^SERVER:\s*(.+)$/im)?.[1]?.trim() ?? 'TV LG')
-    })
-    sock.bind(0, () => {
-      const query = Buffer.from(
-        'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: urn:lge-com:service:webos-second-screen:1\r\n\r\n'
-      )
-      for (let i = 0; i < 3; i++) setTimeout(() => sock.send(query, 1900, '239.255.255.250', () => {}), i * 300)
-      setTimeout(finish, waitMs)
-    })
+    }, waitMs)
   })
+}
+
+/** Testa as portas 3001/3000 em todos os endereços da rede de casa (/24), 48 de cada vez. */
+export async function sweep(bases?: string[]): Promise<{ ip: string; name: string }[]> {
+  const nets = bases ?? [...new Set(homeAddresses().map((a) => a.address.replace(/\.\d+$/, '')))]
+  const mine = new Set(homeAddresses().map((a) => a.address))
+  const targets = nets.flatMap((n) => Array.from({ length: 254 }, (_, i) => `${n}.${i + 1}`)).filter((ip) => !mine.has(ip))
+  const hits: { ip: string; name: string }[] = []
+  for (let i = 0; i < targets.length; i += 48) {
+    const chunk = targets.slice(i, i + 48)
+    const res = await Promise.all(chunk.map(async (ip) => ((await portOpen(ip, 3001, 600)) || (await portOpen(ip, 3000, 600)) ? ip : '')))
+    for (const ip of res) if (ip) hits.push({ ip, name: 'TV LG (achada pelas portas)' })
+  }
+  return hits
 }
 
 // ---------------------------------------------------------------------------
@@ -311,8 +360,21 @@ class Tv {
 
 let tv: Tv | null = null
 
-/** A TV (acha na rede se ainda não souber o IP). */
+/** A TV (acha na rede se ainda não souber o IP; se o IP guardado parou de responder, procura de novo). */
 export async function getTv(): Promise<Tv> {
+  const t = await getTvRaw()
+  if (t.sock?.open || process.env.KAIROS_TV_IP?.trim()) return t
+  // O roteador pode ter dado outro IP para a TV: confere se a porta responde antes de usar.
+  if (await portOpen(t.ip, 3001, 1500) || await portOpen(t.ip, 3000, 1500)) return t
+  const found = await discover()
+  if (found.length && found[0].ip !== t.ip) {
+    save({ ...load(), ip: found[0].ip, name: found[0].name })
+    return getTvRaw()
+  }
+  return t
+}
+
+async function getTvRaw(): Promise<Tv> {
   const s = savedTv()
   let ip = s.ip
   if (!ip) {
@@ -479,4 +541,67 @@ export function forgetTv(): void {
   tv?.close()
   tv = null
   save({})
+}
+
+// ---------------------------------------------------------------------------
+// Diagnóstico: testa cada etapa e diz onde parou
+// ---------------------------------------------------------------------------
+
+function portOpen(ip: string, port: number, timeoutMs = 2500): Promise<boolean> {
+  return new Promise((resolve) => {
+    const sock = netConnect({ host: ip, port })
+    const done = (ok: boolean) => {
+      sock.destroy()
+      resolve(ok)
+    }
+    sock.setTimeout(timeoutMs, () => done(false))
+    sock.once('connect', () => done(true))
+    sock.once('error', () => done(false))
+  })
+}
+
+export async function diagnose(): Promise<string[]> {
+  const out: string[] = []
+  const s = savedTv()
+  out.push(`Guardado: IP ${s.ip || '(nenhum)'}${process.env.KAIROS_TV_IP?.trim() ? ' (do .env)' : ''}, chave ${s.clientKey ? 'sim' : 'não'}, MAC ${s.mac || '(nenhum)'}.`)
+  const found = await discover(4000)
+  out.push(found.length ? `1. Procurando na rede: achei ${found.map((f) => `${f.ip} (${f.name})`).join(', ')}.` : '1. Procurando na rede: nenhuma TV LG respondeu. Pode ser a TV desligada, outra rede Wi-Fi, "LG Connect Apps" desligado ou o firewall do Windows bloqueando o Node.js.')
+  const ip = process.env.KAIROS_TV_IP?.trim() || found[0]?.ip || s.ip
+  if (!ip) {
+    out.push('Sem IP para testar. Veja o IP da TV em Configurações → Rede → Wi-Fi → Avançado e ponha em KAIROS_TV_IP no .env.')
+    return out
+  }
+  if (found.length && s.ip && !found.some((f) => f.ip === s.ip)) out.push(`Atenção: o IP guardado (${s.ip}) não é o que respondeu agora. Vou usar ${ip}.`)
+  const [p3001, p3000] = await Promise.all([portOpen(ip, 3001), portOpen(ip, 3000)])
+  out.push(`2. Portas da TV em ${ip}: 3001 (segura) ${p3001 ? 'aberta' : 'fechada'}, 3000 ${p3000 ? 'aberta' : 'fechada'}.`)
+  if (!p3001 && !p3000) {
+    out.push('Nenhuma porta aberta: a TV está desligada/em espera profunda, o IP está errado, ou "LG Connect Apps" está desligado.')
+    return out
+  }
+  for (const [ok, url] of [[p3001, `wss://${ip}:3001`], [p3000, `ws://${ip}:3000`]] as const) {
+    if (!ok) continue
+    try {
+      const sock = await openSocket(url, 6000)
+      sock.close()
+      out.push(`3. Conexão ${url}: ok.`)
+    } catch (e) {
+      out.push(`3. Conexão ${url}: falhou (${(e as Error).message}).`)
+    }
+  }
+  try {
+    if (found.length && ip !== s.ip && !process.env.KAIROS_TV_IP?.trim()) save({ ...load(), ip })
+    const t = await getTvRaw()
+    await t.connect(() => out.push('4. A TV mostrou o pedido de permissão na tela: aceite com o controle.'))
+    out.push(`4. Pareamento: ok (${load().clientKey ? 'chave guardada' : 'sem chave?'}).`)
+    const info = await t.request('system/getSystemInfo').catch(() => ({}))
+    out.push(`5. Comando de teste: ok${info.modelName ? `, modelo ${info.modelName}` : ''}.`)
+    if (!savedTv().mac) {
+      const mac = await macOf(ip)
+      if (mac) save({ ...load(), mac })
+      out.push(mac ? `MAC ${mac} guardado (agora dá para ligar a TV pelo Kairos).` : 'Não consegui o MAC (para "ligar"). Veja na TV em Rede → Wi-Fi → Avançado e ponha em KAIROS_TV_MAC.')
+    }
+  } catch (e) {
+    out.push(`4. Pareamento: falhou (${(e as Error).message}).`)
+  }
+  return out
 }

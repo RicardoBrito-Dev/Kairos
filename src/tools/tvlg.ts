@@ -1,15 +1,15 @@
 // A TV LG da sala pelo chat: "liga a TV", "abre o YouTube na TV", "coloca lofi no YouTube da TV",
 // "aumenta o volume", "muda pra HDMI 2", "manda um aviso na TV".
 
-import { apps, BUTTONS, command, inputs, launch, pair, playYoutube, powerOn, press, savedTv, status } from '../lgtv.ts'
+import { apps, BUTTONS, command, diagnose, inputs, launch, pair, playYoutube, powerOn, press, savedTv, status } from '../lgtv.ts'
 import { emitUi } from '../ui.ts'
 import { choice, text, tool } from './tool.ts'
 
-const ACTIONS = ['conectar', 'ligar', 'desligar', 'status', 'volume', 'aumentar_volume', 'diminuir_volume', 'mudo', 'tirar_mudo', 'abrir_app', 'youtube', 'abrir_site', 'mensagem', 'entrada', 'botao', 'pausar', 'continuar', 'apagar_tela', 'listar_apps']
+const ACTIONS = ['diagnostico', 'conectar', 'ligar', 'desligar', 'status', 'volume', 'aumentar_volume', 'diminuir_volume', 'mudo', 'tirar_mudo', 'abrir_app', 'youtube', 'abrir_site', 'mensagem', 'entrada', 'botao', 'pausar', 'continuar', 'apagar_tela', 'listar_apps']
 
 export const tvLg = tool(
   'tv_lg',
-  'Controla a TV LG (webOS) da casa pela rede: ligar/desligar, volume, mudo, abrir app (YouTube, Netflix, Globoplay…), tocar um vídeo do YouTube na TV pelo nome, abrir site no navegador da TV, mandar aviso na tela, trocar entrada (HDMI), botões do controle (setas, OK, voltar, home), pausar/continuar e apagar só a tela. Primeira vez: "conectar" (a TV pede para aceitar na tela). Não é a aba TV do Kairos (essa é a ferramenta tv).',
+  'Controla a TV LG (webOS) da casa pela rede: ligar/desligar, volume, mudo, abrir app (YouTube, Netflix, Globoplay…), tocar um vídeo do YouTube na TV pelo nome, abrir site no navegador da TV, mandar aviso na tela, trocar entrada (HDMI), botões do controle (setas, OK, voltar, home), pausar/continuar e apagar só a tela. Primeira vez: "conectar" (a TV pede para aceitar na tela). Se algo não funcionar: "diagnostico". Não é a aba TV do Kairos (essa é a ferramenta tv).',
   {
     acao: choice('O que fazer', ACTIONS),
     valor: text(
@@ -23,6 +23,8 @@ export const tvLg = tool(
     const v = String(valor ?? '').trim()
     try {
       switch (acao) {
+        case 'diagnostico':
+          return (await diagnose()).join('\n')
         case 'conectar': {
           const where = await pair(() => emitUi({ tab: '', toast: '📺 Aceite o pedido do Kairos na tela da TV (use o controle).' }))
           return `Conectado à ${where}. A partir de agora dá pra controlar sem pedir de novo.`

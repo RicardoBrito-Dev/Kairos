@@ -4,6 +4,9 @@
 // token aleatório que só a página do Kairos conhece. Sem isso, qualquer site aberto no
 // navegador poderia mandar comandos para o Kairos.
 
+import { describeRoutine, listRoutines, removeRoutine, runRoutine, startRoutines } from './routines.ts'
+import { cancelTimer, startTimer, timerStatus, type Target } from './sleepTimer.ts'
+import * as xm from './xequemate.ts'
 import { tvLg } from './tools/tvlg.ts'
 import { addPackage, apiKey as trackKey, listPackages, refreshPackages, removePackages, startPackages, STATUS_PT, trackUrl } from './packages.ts'
 import { cachedScan, deviceLabel, scanNetwork, setNickname, wakeDevice } from './network.ts'
@@ -166,6 +169,56 @@ async function casaRoute(req: IncomingMessage, res: ServerResponse, url: URL): P
     } catch (e) {
       return json(res, 400, { error: (e as Error).message })
     }
+  }
+  json(res, 404, { error: 'rota desconhecida' })
+}
+
+// ---------------------------------------------------------------------------
+// Aba Xeque Mate
+// ---------------------------------------------------------------------------
+
+async function xmRoute(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  const path = url.pathname.replace(/^\/api\/xm\/?/, '')
+  const id = url.searchParams.get('id') ?? ''
+  try {
+    if (path === '' && req.method === 'GET') return json(res, 200, { ...xm.loadXm(), summary: xm.summary(), statuses: xm.ORDER_STATUS, sizes: xm.SIZES })
+    if (path === 'pedido') {
+      if (req.method === 'POST') {
+        const b = await readBody(req)
+        return json(res, 200, xm.addOrder(String(b.cliente ?? ''), String(b.itens ?? ''), b.valor, b.pago === true, String(b.obs ?? '')))
+      }
+      if (req.method === 'PATCH') {
+        const b = await readBody(req)
+        return json(res, 200, xm.updateOrder(id, { status: b.status, paid: typeof b.pago === 'boolean' ? b.pago : undefined }))
+      }
+      if (req.method === 'DELETE') return json(res, 200, { ok: xm.removeOrder(id) })
+    }
+    if (path === 'estoque') {
+      if (req.method === 'POST') {
+        const b = await readBody(req)
+        return json(res, 200, xm.upsertStock(String(b.modelo ?? ''), String(b.cor ?? ''), b.tamanhos ?? {}, b.preco))
+      }
+      if (req.method === 'PATCH') {
+        const b = await readBody(req)
+        return json(res, 200, xm.adjustStock(id, String(b.tamanho ?? ''), Number(b.delta) || 0))
+      }
+      if (req.method === 'DELETE') return json(res, 200, { ok: xm.removeStock(id) })
+    }
+    if (path === 'ideias/gerar' && req.method === 'POST') return json(res, 200, await xm.generateIdeas(String((await readBody(req)).tema ?? ''), 5))
+    if (path === 'ideias') {
+      if (req.method === 'POST') {
+        const b = await readBody(req)
+        const t = (v: unknown, n: number) => String(v ?? '').slice(0, n)
+        return json(res, 200, xm.saveIdea({ title: t(b.title, 80), phrase: t(b.phrase, 160), concept: t(b.concept, 400), colors: t(b.colors, 120), placement: t(b.placement, 80) }))
+      }
+      if (req.method === 'DELETE') return json(res, 200, { ok: xm.removeIdea(id) })
+    }
+    if (path === 'legenda' && req.method === 'POST') {
+      const b = await readBody(req)
+      return json(res, 200, { text: await xm.generateCaption(String(b.produto ?? ''), String(b.tom ?? 'rua'), String(b.rede ?? 'instagram')) })
+    }
+  } catch (e) {
+    return json(res, 400, { error: (e as Error).message })
   }
   json(res, 404, { error: 'rota desconhecida' })
 }
@@ -454,6 +507,31 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
       return json(res, 200, { briefingTime: setBriefingTime(String(horario ?? '')) })
     }
     if (url.pathname.startsWith('/api/casa/')) return await casaRoute(req, res, url)
+    if (url.pathname.startsWith('/api/xm')) return await xmRoute(req, res, url)
+    if (url.pathname === '/api/rotinas' && req.method === 'GET') return json(res, 200, listRoutines().map((r) => ({ ...r, text: describeRoutine(r) })))
+    if (url.pathname === '/api/rotinas' && req.method === 'DELETE') {
+      const r = listRoutines().find((x) => x.id === url.searchParams.get('id'))
+      if (r) removeRoutine(r.name)
+      return json(res, 200, { ok: Boolean(r) })
+    }
+    if (url.pathname === '/api/rotinas/rodar' && req.method === 'POST') {
+      const { id } = await readBody(req)
+      const r = listRoutines().find((x) => x.id === String(id))
+      if (!r) return json(res, 404, { error: 'rotina não encontrada' })
+      return json(res, 200, { lines: await runRoutine(r) })
+    }
+    if (url.pathname === '/api/timer') {
+      if (req.method === 'GET') return json(res, 200, timerStatus())
+      if (req.method === 'DELETE') return json(res, 200, { cancelled: cancelTimer() })
+      if (req.method === 'POST') {
+        const { minutos, alvos, pc } = await readBody(req)
+        try {
+          return json(res, 200, startTimer(Number(minutos), (Array.isArray(alvos) ? alvos : []) as Target[], pc === 'desligar' ? 'desligar' : 'suspender'))
+        } catch (e) {
+          return json(res, 400, { error: (e as Error).message })
+        }
+      }
+    }
     if (req.method === 'GET' && url.pathname === '/api/briefing') return json(res, 200, { text: await briefing(teamToday) })
     if (req.method === 'GET' && url.pathname.startsWith('/api/geo/')) {
       try {
@@ -494,6 +572,8 @@ const server = createServer((req, res) => handle(req, res, false))
 startReminders()
 // Encomendas: confere de 2 em 2 horas (só com a chave do 17TRACK).
 startPackages()
+// Rotinas com horário.
+startRoutines()
 
 // ---------------------------------------------------------------------------
 // Modo celular

@@ -55,6 +55,10 @@
     $('tvlg-status').textContent = 'Procurando a TV… quando aparecer o pedido na tela dela, aceite com o controle.'
     tv('conectar')
   }
+  $('tvlg-diag').onclick = () => {
+    $('tvlg-status').textContent = 'Testando cada etapa… (uns 15 segundos; se aparecer um pedido na TV, aceite)'
+    tv('diagnostico')
+  }
   document.querySelectorAll('[data-tv]').forEach((b) => (b.onclick = () => tv(b.dataset.tv, b.dataset.val ?? '')))
   document.querySelectorAll('[data-btn]').forEach((b) => (b.onclick = () => tv('botao', b.dataset.btn)))
   document.querySelectorAll('[data-app]').forEach((b) => (b.onclick = () => tv('abrir_app', b.dataset.app)))
@@ -167,8 +171,46 @@
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Timer de dormir
+  // -------------------------------------------------------------------------
+
+  let sleepAt = 0
+  let sleepTick = null
+  function showTimer(t) {
+    clearInterval(sleepTick)
+    sleepAt = t?.at ?? 0
+    $('sleep-cancel').hidden = !t
+    if (!t) return ($('sleep-status').textContent = 'Nenhum timer ligado.')
+    const names = { tv: 'TV', pc: t.pcMode === 'desligar' ? 'PC (desligar)' : 'PC (suspender)', radio: 'rádio/TV do Kairos' }
+    const paint = () => {
+      const s = Math.max(0, Math.round((sleepAt - Date.now()) / 1000))
+      $('sleep-status').textContent = `Desligo ${t.targets.map((x) => names[x]).join(', ')} em ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} (às ${new Date(sleepAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}).`
+    }
+    paint()
+    sleepTick = setInterval(paint, 1000)
+  }
+  document.querySelectorAll('[data-min]').forEach((b) => {
+    b.onclick = async () => {
+      const alvos = [...document.querySelectorAll('.sleep-targets input:checked')].map((i) => i.value)
+      const pc = $('sleep-pc').value
+      if (alvos.includes('pc') && pc === 'desligar' && !confirm(`Desligar o PC daqui a ${b.dataset.min} minutos?`)) return
+      try {
+        showTimer(await post('/api/timer', { minutos: Number(b.dataset.min), alvos, pc }))
+      } catch (e) {
+        window.toast?.(`Não deu: ${e.message}`)
+      }
+    }
+  })
+  $('sleep-cancel').onclick = async () => {
+    await api('/api/timer', { method: 'DELETE' }).catch(() => {})
+    showTimer(null)
+  }
+
   window.KairosCasa = {
+    showTimer,
     activate() {
+      api('/api/timer').then(showTimer).catch(() => {})
       loadTv(false)
       loadPackages()
       api('/api/casa/rede').then(renderNet).catch(() => {})

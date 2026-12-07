@@ -22,6 +22,8 @@ import { futebol } from './futebol.ts'
 import { tvLg } from './tvlg.ts'
 import { encomendas, redeDeCasa } from './casa.ts'
 import { renomearArquivos, resumirVideo, samples } from './producao.ts'
+import { rotinas, timerDeDormir } from './rotinas.ts'
+import { xequeMate } from './xm.ts'
 
 export const TOOLS: Tool[] = [
   dataEHora,
@@ -30,6 +32,9 @@ export const TOOLS: Tool[] = [
   resumoDoDia,
   futebol,
   tvLg,
+  timerDeDormir,
+  rotinas,
+  xequeMate,
   encomendas,
   resumirVideo,
   samples,

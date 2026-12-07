@@ -81,6 +81,7 @@
     $('reminder-title').textContent = r.title || '🔔 Lembrete'
     $('reminder-text').textContent = r.text
     $('reminder-snooze').hidden = !r.id
+    $('reminder-snooze').textContent = r.kind === 'timer' ? 'Cancelar timer' : 'Adiar 10 min'
     pop.classList.toggle('alarm', Boolean(r.alarm))
     pop.hidden = false
     $('reminder-ok').focus()
@@ -97,6 +98,11 @@
 
   $('reminder-ok').onclick = close
   $('reminder-snooze').onclick = async () => {
+    if (current?.kind === 'timer') {
+      close()
+      await api('/api/timer', { method: 'DELETE' }).catch(() => {})
+      return window.toast?.('Timer de dormir cancelado.')
+    }
     const id = current?.id
     close()
     if (id) await post('/api/lembretes/adiar', { id, minutos: 10 }).catch(() => {})
@@ -190,6 +196,41 @@
     { once: true }
   )
 
-  window.KairosReminders = { show, load }
+  // Rotinas (card do Painel)
+  async function loadRoutines() {
+    const list = $('routine-list')
+    if (!list) return
+    try {
+      const items = await api('/api/rotinas')
+      list.innerHTML = items.length
+        ? items
+            .map(
+              (r) =>
+                `<li><button type="button" class="run" data-run="${esc(r.id)}" title="Rodar agora">▶</button><div class="rem-main"><span>${esc(r.name)}</span><small>${esc(r.text.slice(r.name.length + 2))}</small></div><button type="button" data-del-r="${esc(r.id)}" title="Apagar">✕</button></li>`
+            )
+            .join('')
+        : '<li class="muted">Nenhuma rotina ainda.</li>'
+      list.querySelectorAll('[data-run]').forEach((b) => {
+        b.onclick = async () => {
+          b.disabled = true
+          const r = await post('/api/rotinas/rodar', { id: b.dataset.run }).catch((e) => ({ lines: [`erro: ${e.message}`] }))
+          b.disabled = false
+          window.toast?.(r.lines.join(' · ').slice(0, 300))
+        }
+      })
+      list.querySelectorAll('[data-del-r]').forEach((b) => {
+        b.onclick = async () => {
+          if (!confirm('Apagar esta rotina?')) return
+          await api(`/api/rotinas?id=${encodeURIComponent(b.dataset.delR)}`, { method: 'DELETE' }).catch(() => {})
+          loadRoutines()
+        }
+      })
+    } catch (e) {
+      list.innerHTML = `<li class="muted">Erro: ${esc(e.message)}</li>`
+    }
+  }
+
+  window.KairosReminders = { show, load, loadRoutines }
   load()
+  loadRoutines()
 })()

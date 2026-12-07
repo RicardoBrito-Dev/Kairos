@@ -89,7 +89,7 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 
 **Detetive do PC.** "O que aconteceu no PC hoje?", "por que o PC reiniciou de madrugada?", "o PC travou ontem?". Lê os registros do Windows e monta a linha do tempo: ligou, desligou, quem mandou reiniciar (você, um programa ou o Windows Update), desligamentos sem aviso (queda de energia, travamento), tela azul, suspensão, atualizações e programas que travaram, com um palpite da causa.
 
-**Aba Casa: TV LG.** Controle remoto da TV da sala (também pelo celular): ligar/desligar, volume, mudo, setas e OK, voltar, início, pausar, apps (YouTube, Netflix, Globoplay…), HDMI, tocar um vídeo do YouTube na TV pelo nome e mandar mensagem na tela. No chat: "liga a TV", "coloca lofi no YouTube da TV", "abre a Netflix na TV", "muda pra HDMI 2", "abaixa o volume da TV". Na primeira vez, com a TV ligada, clique em **Conectar** e aceite o pedido que aparece na TV. Na TV, ative **LG Connect Apps** e, para ligar pelo Kairos, **Ligar com Wi-Fi** (ou "Mobile TV On"). A chave da TV fica em `%APPDATA%\kairos\tv-lg.json`. Se o Kairos não achar a TV, ponha o IP dela em `KAIROS_TV_IP`.
+**Aba Casa: TV LG.** Controle remoto da TV da sala (também pelo celular): ligar/desligar, volume, mudo, setas e OK, voltar, início, pausar, apps (YouTube, Netflix, Globoplay…), HDMI, tocar um vídeo do YouTube na TV pelo nome e mandar mensagem na tela. No chat: "liga a TV", "coloca lofi no YouTube da TV", "abre a Netflix na TV", "muda pra HDMI 2", "abaixa o volume da TV". Na primeira vez, com a TV ligada, clique em **Conectar** e aceite o pedido que aparece na TV. Na TV, ative **LG Connect Apps** e, para ligar pelo Kairos, **Ligar com Wi-Fi** (ou "Mobile TV On"). A chave da TV fica em `%APPDATA%\kairos\tv-lg.json`. Se não funcionar, clique em **Diagnóstico**: ele testa cada etapa e diz onde parou. Se o Kairos não achar a TV, ponha o IP dela em `KAIROS_TV_IP` (na TV: Configurações → Rede → Wi-Fi → Configurações avançadas).
 
 **Aba Casa: encomendas.** Guarde os códigos de rastreio com um nome ("rastreia AA123456789BR, é o tênis"). Com a chave grátis do **17TRACK** o Kairos confere sozinho de 2 em 2 horas e avisa quando o status muda (no PC e, com o ntfy, no celular). Para a chave: crie a conta em 17track.net (área de API), copie a "Access Key" (em Settings → Security) e ponha em `KAIROS_17TRACK` no `.env`. São 100 encomendas por mês de graça. Sem a chave, o Kairos guarda a lista e o "ver no site" abre o rastreio.
 
@@ -100,6 +100,12 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 **Renomear em lote.** "Renomeia os arquivos de D:\Beats tirando o (1) e o _", "numera os arquivos dessa pasta", "renomeia os loops com BPM e tom". Sempre mostra a prévia antes, pede confirmação e dá para desfazer ("desfaz a renomeação"). Não entra em subpastas nem mexe em pastas do sistema.
 
 **Resumo de vídeo.** "Resume esse vídeo: (link do YouTube)": pega a legenda do vídeo e resume com os pontos principais e o minuto de cada um. Bom para tutoriais de produção. Se o vídeo não tiver legenda, resume pelo título e descrição e avisa.
+
+**Rotinas.** Vários comandos com um nome: "cria o modo estúdio: abre o Ableton, toca uma rádio de jazz e coloca lofi no YouTube da TV", depois "roda o modo estúdio" (ou o ▶ no card **Rotinas** do Painel). Também num horário: "todo dia útil às 7h roda: resumo do dia e liga a TV". Por segurança, passo que pede confirmação (desligar o PC, PowerShell) não roda dentro de rotina. Ficam em `%APPDATA%\kairos\rotinas.json`.
+
+**Timer de dormir.** "Desliga a TV e o PC em 40 minutos", "para a rádio em meia hora", ou os botões 15/30/45/60/90 min na aba Casa. Avisa 1 minuto antes, com botão para cancelar. O PC suspende (ou desliga, se você escolher). Se o Kairos for fechado, o timer some junto.
+
+**Aba Xeque Mate.** A marca: pedidos (cliente, o que pediu, valor, status e se já pagou), estoque por modelo/cor/tamanho com + e −, resumo do mês (vendido, a receber, o que está acabando), ideias de estampa geradas pela IA (salve as boas na ☆) e legendas com hashtags para os posts. Pelo chat: "anota um pedido do Lucas: 2 Rei Caído preta G, 179,80", "vendi 2 G da Rei Caído", "me dá ideias de estampa sobre xadrez de rua", "faz uma legenda pro lançamento da Rei Caído". Fica em `%APPDATA%\kairos\xequemate.json`.
 
 **Abas, etapa 2: Painel do dia e Notas.**
 
@@ -189,7 +195,7 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 3. ~~Memória~~ (feito)
 4. Voz: ouvir (Whisper no Groq) e falar
 5. ~~Interface~~ (feito; Electron com bandeja e atalho global fica para depois)
-6. Abas: ~~Globo~~ · ~~Painel do dia e Notas~~ · ~~Câmeras ao vivo~~ · ~~TV~~ (feito) · Dia a dia (música, Xeque Mate, canal)
+6. Abas: ~~Globo~~ · ~~Painel do dia e Notas~~ · ~~Câmeras ao vivo~~ · ~~TV~~ (feito) · ~~Xeque Mate~~ · Dia a dia (música, canal)
 7. Voz e Electron (bandeja e atalho global)
 
 ## Créditos

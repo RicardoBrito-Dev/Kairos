@@ -28,6 +28,9 @@ const STEP_LABELS = {
   samples: 'Mexendo nos samples',
   renomear_arquivos: 'Renomeando arquivos',
   resumir_video: 'Assistindo o vídeo',
+  rotinas: 'Rodando a rotina',
+  timer_de_dormir: 'Ajustando o timer',
+  xeque_mate: 'Cuidando da Xeque Mate',
   cotacoes: 'Vendo as cotações',
   radio: 'Procurando a rádio',
   tv: 'Procurando na TV',
@@ -232,9 +235,9 @@ $('clear').onclick = async () => {
 // Abas
 // ---------------------------------------------------------------------------
 
-const SOON = { dia: 'Dia a dia' }
+const SOON = {}
 /** Abas com código próprio (cada uma liga e desliga suas atualizações). */
-const MODULES = { globo: () => window.KairosGlobe, painel: () => window.KairosPainel, notas: () => window.KairosNotas, cameras: () => window.KairosCameras, tv: () => window.KairosTv, casa: () => window.KairosCasa }
+const MODULES = { globo: () => window.KairosGlobe, painel: () => window.KairosPainel, notas: () => window.KairosNotas, cameras: () => window.KairosCameras, tv: () => window.KairosTv, casa: () => window.KairosCasa, xm: () => window.KairosXm }
 
 // openTab é global (função no topo do script): o globo também usa, no botão "Abrir na aba Câmeras".
 function openTab(name) {
@@ -313,6 +316,9 @@ events.onmessage = (e) => {
     if (event.reminders) window.KairosReminders?.load()
     if (event.toast) toast(event.toast)
     if (event.packages) window.KairosCasa?.loadPackages()
+    if ('timer' in event) window.KairosCasa?.showTimer(event.timer)
+    if (event.routines) window.KairosReminders?.loadRoutines()
+    if (event.xm) window.KairosXm?.reload()
     if (!event.tab) return
     openTab(event.tab)
     if (event.tab === 'globo') window.KairosGlobe?.handle(event)
@@ -320,6 +326,7 @@ events.onmessage = (e) => {
     if (event.tab === 'painel') window.KairosPainel?.handle(event)
     if (event.tab === 'tv') window.KairosTv?.handle(event)
     if (event.tab === 'casa') window.KairosCasa?.handle(event)
+    if (event.tab === 'xm') window.KairosXm?.handle(event)
   } else if (event.type === 'learn') {
     toast(`🧠 Aprendi: ${event.facts.join('; ')}`)
     refreshFacts(event.facts)

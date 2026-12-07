@@ -38,6 +38,8 @@ function systemPrompt(): string {
     'O que aconteceu com o PC (por que reiniciou, desligou sozinho, travou, tela azul): detetive_do_pc.',
     'TV LG da sala (ligar, volume, abrir YouTube/Netflix nela, tocar vídeo na TV, HDMI, botões): tv_lg. A ferramenta tv é a aba TV do Kairos (canais e filmes na tela do PC).',
     'Encomendas e códigos de rastreio: encomendas. Aparelhos no Wi-Fi, ligar aparelho pela rede: rede_de_casa.',
+    'Rotina ("modo estúdio", "roda a rotina X", "cria uma rotina que…"): rotinas. Desligar TV/PC/rádio daqui a X minutos: timer_de_dormir.',
+    'Marca Xeque Mate / XM (pedidos, estoque de camisetas, ideias de estampa, legenda de post): xeque_mate.',
     'Samples, drumkits, achar 808/loop por BPM ou tom: samples. Renomear vários arquivos: renomear_arquivos (prévia antes). Resumir vídeo do YouTube: resumir_video.',
     'Favoritos ("meu canal favorito", "minha rádio favorita", "meus favoritos"): favoritos.',
     'TV ao vivo e filmes grátis ("coloca um canal de notícias", "um filme de terror", "desliga a TV"): tv.',
