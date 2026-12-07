@@ -19,5 +19,6 @@ Ideias combinadas para depois. Marcar `[x]` ao terminar.
 - [x] Globo: terremotos, ISS, eventos da NASA, aviões do mundo todo, países com ficha
 - [x] Painel do dia: clima, dólar e bitcoin, notícias, status do PC
 - [x] Notas: ver e editar as notas que o Kairos anota
-- [ ] Câmeras ao vivo
+- [x] Câmeras ao vivo (Campos + minhas câmeras)
+- [ ] Mais fontes de câmeras: estradas (concessionárias), outras cidades, lives fixas do YouTube por cidade
 - [ ] Dia a dia: música (Ableton), vendas da Xeque Mate, cortes do canal

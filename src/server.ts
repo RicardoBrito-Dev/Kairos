@@ -16,6 +16,7 @@ import { spawn } from 'node:child_process'
 import { setUiSink } from './ui.ts'
 import { news, quotes, weather } from './painel.ts'
 import { pcDetails } from './pc.ts'
+import { addUserCamera, allCameras, removeUserCamera } from './cameras.ts'
 import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
 import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
 
@@ -188,6 +189,16 @@ const server = createServer(async (req, res) => {
       })
     }
     if (req.method === 'GET' && url.pathname === '/api/pc') return json(res, 200, await pcDetails())
+    if (req.method === 'GET' && url.pathname === '/api/cameras') return json(res, 200, await allCameras())
+    if (req.method === 'POST' && url.pathname === '/api/cameras') {
+      const { nome, link, cidade } = await readBody(req)
+      try {
+        return json(res, 200, addUserCamera(String(nome ?? ''), String(link ?? ''), String(cidade ?? '')))
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message })
+      }
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/cameras') return json(res, 200, { ok: removeUserCamera(url.searchParams.get('id') ?? '') })
     if (url.pathname.startsWith('/api/notas')) return await notesRoute(req, res, url)
     if (req.method === 'GET' && url.pathname.startsWith('/api/geo/')) {
       try {

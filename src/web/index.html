@@ -43,7 +43,7 @@
           <button class="tab active" data-tab="conversa" role="tab">Conversa</button>
           <button class="tab" data-tab="globo" role="tab">Globo</button>
           <button class="tab" data-tab="painel" role="tab">Painel</button>
-          <button class="tab soon" data-tab="cameras" role="tab" title="Em breve">Câmeras</button>
+          <button class="tab" data-tab="cameras" role="tab">Câmeras</button>
           <button class="tab" data-tab="notas" role="tab">Notas</button>
           <button class="tab soon" data-tab="dia" role="tab" title="Em breve">Dia a dia</button>
         </nav>
@@ -124,6 +124,41 @@
           </div>
         </div>
 
+        <div class="view" data-view="cameras">
+          <div class="cams">
+            <aside class="cams-side">
+              <h3>Câmeras</h3>
+              <ul id="cams-groups"></ul>
+              <form class="cams-add" id="cams-add" autocomplete="off">
+                <h3>Adicionar câmera</h3>
+                <input name="nome" placeholder="Nome (ex.: Praia do Farol)" maxlength="80" />
+                <input name="link" placeholder="Link: live do YouTube ou da câmera" required />
+                <input name="cidade" placeholder="Cidade (opcional)" maxlength="60" />
+                <button type="submit">Adicionar</button>
+                <p class="form-msg" id="cams-add-msg">Aceita lives do YouTube, vídeo MJPEG, foto JPG que se atualiza e vídeo .m3u8.</p>
+              </form>
+            </aside>
+            <section class="cams-main">
+              <div class="cams-bar">
+                <input id="cams-search" type="search" placeholder="Buscar câmera…" />
+                <select id="cams-layout" title="Câmeras por tela">
+                  <option value="4">2 × 2</option>
+                  <option value="9" selected>3 × 3</option>
+                  <option value="16">4 × 4</option>
+                </select>
+                <button class="ghost small-btn" id="cams-prev" type="button">‹</button>
+                <span id="cams-page"></span>
+                <button class="ghost small-btn" id="cams-next" type="button">›</button>
+              </div>
+              <div class="cams-grid" id="cams-grid"></div>
+              <div class="cam-big" id="cam-big" hidden>
+                <header><span id="cam-big-title"></span><button class="ghost small-btn" id="cam-big-close" type="button">Fechar (Esc)</button></header>
+                <div class="cam-big-media" id="cam-big-media"></div>
+              </div>
+            </section>
+          </div>
+        </div>
+
         <div class="view" data-view="soon">
           <div class="soon-box">
             <h2 id="soon-title">Em breve</h2>
@@ -145,5 +180,6 @@
     <script src="globe.js"></script>
     <script src="painel.js"></script>
     <script src="notas.js"></script>
+    <script src="cameras.js"></script>
   </body>
 </html>

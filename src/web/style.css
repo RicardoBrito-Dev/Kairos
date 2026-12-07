@@ -371,6 +371,51 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .note-preview code { background: rgba(0, 0, 0, 0.35); padding: 1px 5px; border-radius: 5px; }
 .note-preview ul { padding-left: 22px; }
 
+/* ---------- Câmeras ---------- */
+
+.cams { flex: 1; display: grid; grid-template-columns: 250px 1fr; min-height: 0; }
+.cams-side { border-right: 1px solid var(--line); padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+.cams-side h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+#cams-groups { list-style: none; margin: 0; padding: 0; }
+#cams-groups li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; padding: 9px 10px; border-radius: 10px; cursor: pointer; font-size: 14px; }
+#cams-groups li:hover { background: rgba(56, 225, 255, 0.05); }
+#cams-groups li.active { background: rgba(56, 225, 255, 0.1); }
+#cams-groups em { font-style: normal; color: var(--muted); font-size: 12px; }
+#cams-groups small { flex-basis: 100%; color: var(--danger); font-size: 11px; }
+.cams-add { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
+.cams-add input, .cams-bar input, .cams-bar select {
+  background: rgba(10, 16, 32, 0.8); border: 1px solid var(--line); border-radius: 9px; color: var(--text);
+  padding: 8px 10px; font: inherit; font-size: 13px; outline: 0; min-width: 0;
+}
+.cams-add input:focus, .cams-bar input:focus { border-color: rgba(56, 225, 255, 0.5); }
+.cams-add button { border: 0; border-radius: 9px; padding: 9px; background: var(--accent); color: #02121a; font-weight: 600; }
+.form-msg { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.4; }
+.form-msg.error { color: var(--danger); }
+.cams-main { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 14px; gap: 12px; }
+.cams-bar { display: flex; align-items: center; gap: 8px; }
+.cams-bar input { flex: 1; }
+.cams-bar span { min-width: 44px; text-align: center; font-size: 12px; color: var(--muted); }
+.cams-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--cols, 3), 1fr); grid-auto-rows: 1fr; gap: 8px; }
+.cams-empty { grid-column: 1 / -1; margin: auto; color: var(--muted); text-align: center; max-width: 360px; line-height: 1.6; }
+.cam { position: relative; border-radius: 12px; overflow: hidden; background: #02050b; border: 1px solid var(--line); cursor: zoom-in; min-height: 0; }
+.cam img, .cam video, .cam iframe { width: 100%; height: 100%; object-fit: cover; border: 0; display: block; }
+.cam iframe { pointer-events: none; }
+.cam.offline::after { content: 'Sem sinal'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 13px; background: repeating-linear-gradient(45deg, #04070e 0 10px, #070b14 10px 20px); }
+.cam-label { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 10px 8px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85)); font-size: 12px; pointer-events: none; z-index: 1; }
+.cam-label b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cam-label small { display: block; color: rgba(255, 255, 255, 0.6); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cam .live { position: absolute; top: 8px; left: 8px; z-index: 1; font-style: normal; font-size: 9px; font-weight: 700; letter-spacing: 0.1em; color: #fff; background: rgba(220, 40, 60, 0.85); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+.cam .live::before { content: '● '; animation: blink 1.6s infinite; }
+.cam-del { position: absolute; top: 6px; right: 6px; z-index: 2; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, 0.6); color: #fff; opacity: 0; transition: opacity 0.2s; }
+.cam:hover .cam-del { opacity: 1; }
+.cam-big { position: absolute; inset: 0; z-index: 5; background: rgba(2, 5, 11, 0.96); display: flex; flex-direction: column; padding: 14px; gap: 10px; }
+.cam-big[hidden] { display: none; }
+.cam-big header { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 16px; }
+.cam-big header small { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.cam-big-media { flex: 1; min-height: 0; display: grid; place-items: center; }
+.cam-big-media img, .cam-big-media video { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 10px; }
+.cam-big-media iframe { width: 100%; height: 100%; border: 0; border-radius: 10px; }
+
 /* ---------- Globo ---------- */
 
 .globe { position: absolute; inset: 0; }
@@ -507,6 +552,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .status { display: none; }
   .panel, .side-foot { display: none; }
   .notes { grid-template-columns: 1fr; grid-template-rows: 40% 1fr; }
+  .cams { grid-template-columns: 1fr; }
+  .cams-side { display: none; }
   .notes-list { border-right: 0; border-bottom: 1px solid var(--line); }
   .layers, .info { width: auto; left: 10px; right: 10px; }
   .info { top: auto; bottom: 10px; max-height: 40%; }

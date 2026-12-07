@@ -19,6 +19,7 @@ const STEP_LABELS = {
   previsao_do_tempo: 'Consultando o clima',
   globo: 'Olhando o globo',
   cotacoes: 'Vendo as cotações',
+  cameras: 'Abrindo as câmeras',
   ultimas_noticias: 'Lendo as notícias',
   pesquisar_web: 'Pesquisando na web',
   ler_pagina: 'Lendo a página',
@@ -218,9 +219,9 @@ $('clear').onclick = async () => {
 // Abas
 // ---------------------------------------------------------------------------
 
-const SOON = { cameras: 'Câmeras ao vivo', dia: 'Dia a dia' }
+const SOON = { dia: 'Dia a dia' }
 /** Abas com código próprio (cada uma liga e desliga suas atualizações). */
-const MODULES = { globo: () => window.KairosGlobe, painel: () => window.KairosPainel, notas: () => window.KairosNotas }
+const MODULES = { globo: () => window.KairosGlobe, painel: () => window.KairosPainel, notas: () => window.KairosNotas, cameras: () => window.KairosCameras }
 
 function openTab(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name))
@@ -293,6 +294,7 @@ events.onmessage = (e) => {
     if (event.switch === false) return window.KairosPainel?.refresh()
     openTab(event.tab)
     if (event.tab === 'globo') window.KairosGlobe?.handle(event)
+    if (event.tab === 'cameras') window.KairosCameras?.handle(event)
   } else if (event.type === 'learn') {
     toast(`🧠 Aprendi: ${event.facts.join('; ')}`)
     refreshFacts(event.facts)

@@ -57,6 +57,13 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 - **Painel**: saudação, clima com previsão de 5 dias (Open-Meteo), dólar, euro, bitcoin e ethereum (AwesomeAPI), card **Seu PC** (atualiza a cada 5 s: processador, memória, temperatura do processador (exata com o LibreHardwareMonitor aberto, aproximada sem ele), placa de vídeo NVIDIA com VRAM e temperatura, discos, apps que mais usam memória, rede, bateria e sistema), e as manchetes do Brasil (Google Notícias). Atualiza sozinho a cada 2 min. No chat: "como tá o PC?", "quanto tá o dólar?", "quais as notícias?", "notícias do Flamengo".
 - **Notas**: lista com busca, editor que salva sozinho (ou `Ctrl+S`), prévia formatada (títulos, listas, negrito, caixinhas `- [ ]`), nova nota e apagar (pede um segundo clique). São os mesmos arquivos que o Kairos anota em `Documentos\Kairos\Notas`.
 
+**Abas, etapa 3: Câmeras ao vivo.**
+
+- Câmeras públicas de **Campos dos Goytacazes** (Censanet: Pelinca, Ponte da Lapa, 28 de Março…), já incluídas.
+- **Minhas câmeras**: cole o link de uma live do YouTube, de um vídeo MJPEG, de uma foto JPG que se atualiza ou de um vídeo `.m3u8`. Ficam salvas em `%APPDATA%\kairos\cameras.json`.
+- Mosaico 2×2, 3×3 ou 4×4 com busca e páginas; no mosaico as câmeras de Campos mostram uma foto que se renova a cada 4 s (o navegador só abre 6 vídeos por site ao mesmo tempo) e, clicando, o vídeo ao vivo em tela grande (`Esc` fecha).
+- No chat: "abre as câmeras de Campos", "mostra a câmera da Pelinca".
+
 A página só aceita conexões do próprio PC e usa um token aleatório a cada vez que abre, então outros sites não conseguem mandar comandos para o Kairos.
 
 As marcadas com ⚠ perguntam **"Posso? (s/n)"** antes de executar. As notas ficam em `Documentos\Kairos\Notas`, em arquivos `.md`.
@@ -129,5 +136,5 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 3. ~~Memória~~ (feito)
 4. Voz: ouvir (Whisper no Groq) e falar
 5. ~~Interface~~ (feito; Electron com bandeja e atalho global fica para depois)
-6. Abas: ~~Globo~~ · ~~Painel do dia e Notas~~ (feito) · Câmeras ao vivo · Dia a dia (música, Xeque Mate, canal)
+6. Abas: ~~Globo~~ · ~~Painel do dia e Notas~~ · ~~Câmeras ao vivo~~ (feito) · Dia a dia (música, Xeque Mate, canal)
 7. Voz e Electron (bandeja e atalho global)
