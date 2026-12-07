@@ -11,6 +11,11 @@ Ideias combinadas para depois. Marcar `[x]` ao terminar.
       para as câmeras do mundo todo funcionarem.
 - [ ] **Chave grátis do YouTube**: Google Cloud Console > criar projeto > ativar "YouTube Data API v3" >
       Credenciais > Criar chave de API; colocar `YOUTUBE_KEY` no `.env` (vídeo ao vivo do mundo todo).
+- [ ] **Tailscale** (usar o Kairos no celular fora de casa): instalar no PC e no celular com a mesma conta;
+      a janela 📱 Celular passa a mostrar o endereço do Tailscale. Grátis e sem abrir portas no roteador.
+- [ ] **Servidor híbrido** (projeto maior): Kairos num servidor na nuvem (Docker numa VPS) + um "agente" no PC
+      que se conecta a ele e executa as ações do PC. Acesso de qualquer lugar sem depender de VPN; exige login
+      com senha forte e HTTPS.
 - [ ] **Voz**: o Kairos falar as respostas (vozes pt-BR do Windows) e ouvir pelo microfone
       (Whisper no Groq). Esperando ter microfone.
 - [ ] **Electron**: ícone na bandeja e atalho global (ex.: `Ctrl+Alt+K`) para chamar o Kairos

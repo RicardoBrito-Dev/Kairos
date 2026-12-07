@@ -63,6 +63,14 @@ Funciona por clique (camadas à esquerda, lista à direita, clique para voar at�
 - O vídeo dos canais passa pelo próprio Kairos (muitos canais não liberam o navegador tocar direto), mas só para endereços da lista de canais.
 - No chat: "coloca um canal de notícias", "TV do Japão", "um filme de terror", "um filme dublado" (vai para um canal de filmes dublados), "desliga a TV".
 
+**Modo celular.** Botão **📱 Celular** na lateral: ligue "Permitir acesso pelo celular", aponte a câmera do celular para o QR code e pronto (celular no mesmo Wi-Fi do PC). No Chrome do celular, menu ⋮ → "Adicionar à tela inicial" para abrir como app. Tudo funciona, inclusive o que mexe no PC.
+
+- Só existe enquanto estiver ligado, numa porta separada (3738); o endereço do PC (127.0.0.1) continua fechado para a rede.
+- Ninguém entra sem parear: o link do QR traz um código que muda toda vez que o Kairos abre; o celular pareado guarda uma sessão de 30 dias. "Desconectar todos os celulares" troca o código e derruba as sessões.
+- Ligar, desligar e parear é só pelo PC.
+- Na primeira vez, o Windows pode perguntar se o Node.js pode usar a rede: permita em "Redes privadas".
+- Fora de casa: com o Tailscale instalado no PC e no celular, aparece também o endereço do Tailscale na janela.
+
 **Favoritos.** Estrela ☆ em canais, filmes, rádios (no player e na ficha do globo) e câmeras. Aparecem na seção ⭐ Favoritos da TV, no grupo ⭐ Favoritas das Câmeras e numa lista embaixo do player de rádio (mesmo sem nada tocando). Ficam em `%APPDATA%\kairos\favoritos.json`. No chat: "quais são meus favoritos?", "toca minha rádio favorita", "coloca meu canal favorito".
 
 **Abas, etapa 2: Painel do dia e Notas.**
@@ -131,6 +139,7 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 | `src/web/` | A página (HTML, CSS, a esfera e o globo em JavaScript) |
 | `src/geo.ts` | Dados ao vivo do globo (USGS, ISS, NASA, aviões) |
 | `src/ui.ts` | Ponte para as ferramentas mexerem na tela |
+| `src/mobile.ts` | Modo celular: pareamento por QR, sessões, endereços na rede |
 | `src/agent.ts` | O loop: pergunta à IA, executa ferramentas, repete (até 6 voltas) |
 | `src/groq.ts` | Cliente da API do Groq e os tipos das mensagens |
 | `src/memory.ts` | Histórico e fatos salvos em disco, e o aprendizado automático |

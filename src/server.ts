@@ -23,13 +23,15 @@ import { clickRadio, radioById, radiosCompact, searchRadios } from './radios.ts'
 import { CATEGORIES, GENRES, channelById, channelCountries, channelsStatus, fetchForProxy, proxyAllowed, rewritePlaylist, searchChannels, searchMovies } from './tv.ts'
 import { Readable } from 'node:stream'
 import { addFavorite, listFavorites, removeFavorite, type FavKind } from './favorites.ts'
+import { LAN_PORT, currentCode, devices, disconnectAll, isPaired, lanAddresses, notPairedPage, pair } from './mobile.ts'
+import type { Server } from 'node:http'
 import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
 import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
 
 const PORT = Number(process.env.KAIROS_PORT) || 3737
 const TOKEN = randomBytes(24).toString('hex')
 const WEB = fileURLToPath(new URL('./web/', import.meta.url))
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' }
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' }
 
 // ---------------------------------------------------------------------------
 // O agente e a ligação com a página
@@ -186,17 +188,41 @@ async function tvProxy(res: ServerResponse, target: string): Promise<void> {
     .pipe(res)
 }
 
-const server = createServer(async (req, res) => {
+/**
+ * Atende os dois endereços: o do PC (lan = false, só 127.0.0.1) e o do celular (lan = true,
+ * na rede, só com o modo celular ligado e só para aparelhos pareados).
+ */
+async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): Promise<void> {
   try {
-    const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
-    // Só aceita o próprio endereço (evita sites que se passam por "localhost").
-    if (req.headers.host !== `127.0.0.1:${PORT}` && req.headers.host !== `localhost:${PORT}`) return json(res, 403, { error: 'host recusado' })
+    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'x'}`)
+    if (lan) {
+      // Pareamento pelo link do QR code: guarda a sessão no celular e entra.
+      if (url.pathname === '/entrar') {
+        const cookie = pair(url.searchParams.get('c') ?? '', req)
+        if (!cookie) {
+          res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' })
+          return void res.end(notPairedPage.replace('ainda não está conectado', 'tentou um código de conexão vencido'))
+        }
+        res.writeHead(302, { 'Set-Cookie': cookie, Location: '/' })
+        return void res.end()
+      }
+      if (!isPaired(req)) {
+        res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' })
+        return void res.end(notPairedPage)
+      }
+      // Ligar, desligar e parear celulares é só pelo PC.
+      if (url.pathname.startsWith('/api/celular')) return json(res, 403, { error: 'só pelo PC' })
+    } else if (req.headers.host !== `127.0.0.1:${PORT}` && req.headers.host !== `localhost:${PORT}`) {
+      // Só aceita o próprio endereço (evita sites que se passam por "localhost").
+      return json(res, 403, { error: 'host recusado' })
+    }
 
     if (req.method === 'GET' && !url.pathname.startsWith('/api/')) return serveFile(res, url.pathname === '/' ? 'index.html' : url.pathname.slice(1))
 
     const token = req.headers['x-kairos-token'] ?? url.searchParams.get('token')
     if (token !== TOKEN) return json(res, 401, { error: 'token inválido' })
 
+    if (url.pathname.startsWith('/api/celular')) return await mobileRoute(req, res, url)
     if (req.method === 'GET' && url.pathname === '/api/state') {
       return json(res, 200, { history: loadHistory().slice(-60), facts: loadFacts(), busy })
     }
@@ -346,7 +372,63 @@ const server = createServer(async (req, res) => {
     if (!res.headersSent) json(res, 500, { error: (e as Error).message })
     else res.end()
   }
-})
+}
+
+const server = createServer((req, res) => handle(req, res, false))
+
+// ---------------------------------------------------------------------------
+// Modo celular
+// ---------------------------------------------------------------------------
+
+let lanServer: Server | null = null
+let lanError = ''
+
+function startLan(): Promise<void> {
+  if (lanServer) return Promise.resolve()
+  return new Promise((resolve) => {
+    const s = createServer((req, res) => handle(req, res, true))
+    s.on('error', (e: NodeJS.ErrnoException) => {
+      lanError = e.code === 'EADDRINUSE' ? `a porta ${LAN_PORT} já está em uso` : e.message
+      lanServer = null
+      resolve()
+    })
+    s.listen(LAN_PORT, '0.0.0.0', () => {
+      lanServer = s
+      lanError = ''
+      console.log(`Modo celular ligado na porta ${LAN_PORT}.`)
+      resolve()
+    })
+  })
+}
+
+function stopLan(): void {
+  lanServer?.close()
+  lanServer?.closeAllConnections?.()
+  lanServer = null
+}
+
+function mobileStatus() {
+  const addresses = lanAddresses().map((a) => ({ ...a, url: `http://${a.ip}:${LAN_PORT}/entrar?c=${currentCode()}` }))
+  return { enabled: Boolean(lanServer), port: LAN_PORT, error: lanError, addresses, devices: devices() }
+}
+
+async function mobileRoute(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  if (req.method === 'GET' && url.pathname === '/api/celular') return json(res, 200, mobileStatus())
+  if (req.method === 'POST' && url.pathname === '/api/celular') {
+    const { ligar } = await readBody(req)
+    if (ligar) await startLan()
+    else stopLan()
+    return json(res, 200, mobileStatus())
+  }
+  if (req.method === 'POST' && url.pathname === '/api/celular/desconectar') {
+    disconnectAll()
+    return json(res, 200, mobileStatus())
+  }
+  json(res, 404, { error: 'rota desconhecida' })
+}
+
+// KAIROS_CELULAR=1 no .env: já abre com o modo celular ligado.
+if (process.env.KAIROS_CELULAR?.trim() === '1') void startLan()
 
 // ---------------------------------------------------------------------------
 // Abrir a janela

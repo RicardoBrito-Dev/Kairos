@@ -7,6 +7,9 @@
     <title>Kairos</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%2338e1ff' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2338e1ff'/%3E%3C/svg%3E" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="theme-color" content="#05080f" />
+    <link rel="apple-touch-icon" href="icon.svg" />
   </head>
   <body>
     <main class="app">
@@ -53,6 +56,7 @@
 
         <footer class="side-foot">
           <button class="ghost" id="clear" title="Apaga a conversa. O que sei sobre você continua.">Nova conversa</button>
+          <button class="ghost" id="mobile-open" title="Usar o Kairos no celular">📱 Celular</button>
         </footer>
       </aside>
 
@@ -287,6 +291,30 @@
       <small class="tv-status" id="tv-status"></small>
     </div>
 
+    <div class="dialog-back" id="mobile-dialog" hidden>
+      <div class="dialog" role="dialog" aria-labelledby="mobile-title">
+        <header>
+          <h2 id="mobile-title">📱 Kairos no celular</h2>
+          <button class="ghost small-btn" id="mobile-close" type="button">✕</button>
+        </header>
+        <label class="switch"><input type="checkbox" id="mobile-toggle" /> <span>Permitir acesso pelo celular</span></label>
+        <p class="muted small" id="mobile-error"></p>
+        <div id="mobile-body" hidden>
+          <ol class="steps">
+            <li>Conecte o celular no <b>mesmo Wi-Fi</b> deste PC (ou use o Tailscale).</li>
+            <li>Aponte a <b>câmera</b> do celular para o QR code e abra o link.</li>
+            <li>No Chrome do celular: menu <b>⋮</b> → <b>Adicionar à tela inicial</b>, para abrir como app.</li>
+          </ol>
+          <div class="mobile-addrs" id="mobile-addrs"></div>
+          <div class="mobile-qr" id="mobile-qr"></div>
+          <code class="mobile-url" id="mobile-url"></code>
+          <p class="muted small" id="mobile-devices"></p>
+          <p class="muted small">Na primeira vez, o Windows pode perguntar se o Node.js pode usar a rede: marque <b>Redes privadas</b> e permita. O link do QR é a senha de entrada: não compartilhe.</p>
+          <button class="ghost small-btn danger" id="mobile-disconnect" type="button">Desconectar todos os celulares e trocar o código</button>
+        </div>
+      </div>
+    </div>
+
     <div class="toast" id="toast" role="status"></div>
     <script src="app.js"></script>
     <script src="favs.js"></script>
@@ -296,5 +324,6 @@
     <script src="notas.js"></script>
     <script src="cameras.js"></script>
     <script src="tv.js"></script>
+    <script src="celular.js"></script>
   </body>
 </html>
