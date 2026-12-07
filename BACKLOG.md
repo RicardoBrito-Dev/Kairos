@@ -1,0 +1,23 @@
+# Backlog do Kairos
+
+Ideias combinadas para depois. Marcar `[x]` ao terminar.
+
+## Para fazer mais pra frente
+
+- [ ] **Conta grátis no OpenSky**: criar em opensky-network.org (Account > API client) e colocar
+      `OPENSKY_CLIENT_ID` e `OPENSKY_CLIENT_SECRET` no `.env`. Os aviões do mundo passam a
+      atualizar a cada 1 min (sem conta: a cada 5 min, 400 créditos por dia).
+- [ ] **Voz**: o Kairos falar as respostas (vozes pt-BR do Windows) e ouvir pelo microfone
+      (Whisper no Groq). Esperando ter microfone.
+- [ ] **Electron**: ícone na bandeja e atalho global (ex.: `Ctrl+Alt+K`) para chamar o Kairos
+      de qualquer lugar.
+- [ ] **Desempenho do globo**: conferir se fica pesado com milhares de aviões e todas as camadas
+      ligadas; se ficar, reduzir os pontinhos de longe.
+
+## Próximas etapas das abas
+
+- [x] Globo: terremotos, ISS, eventos da NASA, aviões do mundo todo, países com ficha
+- [x] Painel do dia: clima, dólar e bitcoin, notícias, status do PC
+- [x] Notas: ver e editar as notas que o Kairos anota
+- [ ] Câmeras ao vivo
+- [ ] Dia a dia: música (Ableton), vendas da Xeque Mate, cortes do canal

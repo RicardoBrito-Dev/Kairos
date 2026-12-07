@@ -271,6 +271,88 @@ button { font: inherit; color: inherit; cursor: pointer; }
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-thumb { background: rgba(120, 200, 255, 0.15); border-radius: 8px; }
 
+/* ---------- Painel do dia ---------- */
+
+.painel { flex: 1; overflow-y: auto; padding: 24px clamp(18px, 4vw, 40px); }
+.painel-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; gap: 12px; }
+.painel-head h2 { margin: 0; font-size: 26px; font-weight: 500; }
+.painel-head p { margin: 4px 0 0; color: var(--muted); }
+.painel-head p::first-letter { text-transform: uppercase; }
+.small-btn { flex: none; padding: 7px 14px; font-size: 13px; }
+.small-btn.danger:hover { border-color: var(--danger); color: var(--danger); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.card { border: 1px solid var(--line); border-radius: var(--radius); background: rgba(10, 16, 32, 0.6); padding: 16px; min-width: 0; }
+.card h3 { margin: 0 0 12px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.card.news { grid-column: 1 / -1; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.card code { background: rgba(0, 0, 0, 0.35); padding: 1px 5px; border-radius: 5px; }
+
+.weather .now { display: flex; align-items: center; gap: 14px; }
+.weather .big-icon { font-size: 46px; }
+.weather .temp { font-size: 42px; font-weight: 300; line-height: 1; }
+.weather .days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+.weather .day { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; padding: 8px 4px; border-radius: 10px; background: rgba(56, 225, 255, 0.04); text-transform: capitalize; }
+.weather .day b { font-size: 20px; font-weight: 400; }
+.weather .day small { color: var(--muted); }
+
+.quote { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.quote:last-child { border-bottom: 0; }
+.quote b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.quote em { font-style: normal; font-size: 12px; min-width: 64px; text-align: right; }
+.up { color: #5fe39a; }
+.down { color: var(--danger); }
+
+.meter { margin-bottom: 14px; }
+.meter-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; }
+.meter-track { height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+.meter-fill { height: 100%; border-radius: 99px; transition: width 0.6s; }
+.meter-fill.low { background: linear-gradient(90deg, var(--accent), #5fe39a); }
+.meter-fill.mid { background: linear-gradient(90deg, #ffd36e, var(--warn)); }
+.meter-fill.high { background: linear-gradient(90deg, var(--warn), var(--danger)); }
+.meter small { display: block; margin-top: 4px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.news-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 20px; }
+.news-list li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.news-list a { color: var(--text); text-decoration: none; line-height: 1.4; }
+.news-list a:hover { color: var(--accent); }
+.news-list small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; }
+
+/* ---------- Notas ---------- */
+
+.notes { flex: 1; display: grid; grid-template-columns: 280px 1fr; min-height: 0; }
+.notes-list { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.notes-tools { display: flex; gap: 8px; padding: 14px; }
+.notes-tools input {
+  flex: 1; min-width: 0; background: rgba(10, 16, 32, 0.8); border: 1px solid var(--line); border-radius: 10px;
+  color: var(--text); padding: 8px 10px; font: inherit; font-size: 13px; outline: 0;
+}
+.notes-tools input:focus { border-color: rgba(56, 225, 255, 0.5); }
+.new-note { width: 36px; border-radius: 10px; border: 0; background: var(--accent); color: #02121a; font-size: 20px; line-height: 1; }
+#notes-items { list-style: none; margin: 0; padding: 0 8px 14px; overflow-y: auto; }
+#notes-items li { position: relative; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
+#notes-items li:hover { background: rgba(56, 225, 255, 0.05); }
+#notes-items li.active { background: rgba(56, 225, 255, 0.1); }
+#notes-items li.none { color: var(--muted); cursor: default; }
+#notes-items b { display: block; font-size: 14px; font-weight: 600; padding-right: 44px; }
+#notes-items small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#notes-items time { position: absolute; right: 12px; top: 11px; font-size: 11px; color: var(--muted); }
+.note-editor { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.note-empty { margin: auto; text-align: center; color: var(--muted); line-height: 1.7; }
+.note-bar { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+.note-bar[hidden], #note-text[hidden], .note-preview[hidden], .note-empty[hidden] { display: none; }
+.note-bar strong { font-weight: 500; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-status { margin-right: auto; font-size: 12px; color: var(--accent); }
+#note-text {
+  flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--text);
+  padding: 18px 22px; font: 14px/1.7 Consolas, 'Cascadia Mono', monospace;
+}
+.note-preview { flex: 1; overflow-y: auto; padding: 14px 26px; line-height: 1.7; }
+.note-preview h1 { font-size: 24px; font-weight: 500; }
+.note-preview h2 { font-size: 19px; font-weight: 500; }
+.note-preview code { background: rgba(0, 0, 0, 0.35); padding: 1px 5px; border-radius: 5px; }
+.note-preview ul { padding-left: 22px; }
+
 /* ---------- Globo ---------- */
 
 .globe { position: absolute; inset: 0; }
@@ -406,6 +488,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .orb-wrap { order: -1; }
   .status { display: none; }
   .panel, .side-foot { display: none; }
+  .notes { grid-template-columns: 1fr; grid-template-rows: 40% 1fr; }
+  .notes-list { border-right: 0; border-bottom: 1px solid var(--line); }
   .layers, .info { width: auto; left: 10px; right: 10px; }
   .info { top: auto; bottom: 10px; max-height: 40%; }
   .layers { padding: 8px 10px; }

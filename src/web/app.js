@@ -18,6 +18,8 @@ const STEP_LABELS = {
   data_e_hora: 'Vendo a hora',
   previsao_do_tempo: 'Consultando o clima',
   globo: 'Olhando o globo',
+  cotacoes: 'Vendo as cotações',
+  ultimas_noticias: 'Lendo as notícias',
   pesquisar_web: 'Pesquisando na web',
   ler_pagina: 'Lendo a página',
   abrir_site: 'Abrindo o site',
@@ -136,7 +138,7 @@ let busy = false
 
 async function send(text) {
   if (busy || !text.trim()) return
-  $('last-reply-globo').textContent = ''
+  document.querySelectorAll('.last-reply').forEach((el) => (el.textContent = ''))
   busy = true
   sendButton.disabled = true
   addUser(text)
@@ -179,7 +181,7 @@ function handle(event, bubble) {
     setState('speaking', 'Respondendo')
     bubble.finish(event.text)
     // Fora da aba Conversa, a resposta aparece num cartão por cima da aba.
-    $('last-reply-globo').textContent = event.text
+    document.querySelectorAll('.last-reply').forEach((el) => (el.textContent = event.text))
   } else if (event.type === 'error') bubble.finish(event.message, true)
 }
 
@@ -216,15 +218,19 @@ $('clear').onclick = async () => {
 // Abas
 // ---------------------------------------------------------------------------
 
-const SOON = { painel: 'Painel do dia', cameras: 'Câmeras ao vivo', notas: 'Notas', dia: 'Dia a dia' }
+const SOON = { cameras: 'Câmeras ao vivo', dia: 'Dia a dia' }
+/** Abas com código próprio (cada uma liga e desliga suas atualizações). */
+const MODULES = { globo: () => window.KairosGlobe, painel: () => window.KairosPainel, notas: () => window.KairosNotas }
 
 function openTab(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name))
   const viewName = SOON[name] ? 'soon' : name
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.dataset.view === viewName))
   if (SOON[name]) $('soon-title').textContent = SOON[name]
-  if (name === 'globo') window.KairosGlobe?.activate()
-  else window.KairosGlobe?.deactivate()
+  for (const [tab, get] of Object.entries(MODULES)) {
+    if (tab === name) get()?.activate()
+    else get()?.deactivate()
+  }
   if (name === 'conversa') scrollDown()
 }
 
@@ -283,6 +289,8 @@ events.onmessage = (e) => {
   const event = JSON.parse(e.data)
   if (event.type === 'ui') {
     // Uma ferramenta pediu para mostrar algo (ex.: globo nos terremotos).
+    // switch: false = só atualiza a aba, sem trocar (ex.: cotação pedida no meio da conversa).
+    if (event.switch === false) return window.KairosPainel?.refresh()
     openTab(event.tab)
     if (event.tab === 'globo') window.KairosGlobe?.handle(event)
   } else if (event.type === 'learn') {

@@ -14,6 +14,8 @@ import { loadFacts, loadHistory } from './memory.ts'
 import { isWindows, openUrl } from './os.ts'
 import { spawn } from 'node:child_process'
 import { setUiSink } from './ui.ts'
+import { news, pcStatus, quotes, weather } from './painel.ts'
+import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
 import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
 
 const PORT = Number(process.env.KAIROS_PORT) || 3737
@@ -125,6 +127,34 @@ async function ask(req: IncomingMessage, res: ServerResponse): Promise<void> {
   }
 }
 
+/** Aba Notas: listar, abrir, criar, salvar e apagar. */
+async function notesRoute(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  try {
+    if (req.method === 'GET' && url.pathname === '/api/notas') return json(res, 200, await listNoteFiles())
+    const name = url.searchParams.get('nome') ?? ''
+    if (req.method === 'GET' && url.pathname === '/api/notas/arquivo') return json(res, 200, { nome: name, texto: await readNoteFile(name) })
+    if (req.method === 'PUT' && url.pathname === '/api/notas/arquivo') {
+      const { texto } = await readBody(req)
+      await writeNoteFile(name, String(texto ?? ''))
+      return json(res, 200, { ok: true })
+    }
+    if (req.method === 'POST' && url.pathname === '/api/notas/nova') {
+      const { titulo } = await readBody(req)
+      const title = String(titulo ?? '').trim() || 'Nova nota'
+      const file = newNoteFile(title)
+      await writeNoteFile(file, `# ${title}\n\n`)
+      return json(res, 200, { nome: file })
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/notas/arquivo') {
+      await deleteNoteFile(name)
+      return json(res, 200, { ok: true })
+    }
+    json(res, 404, { error: 'rota desconhecida' })
+  } catch (e) {
+    json(res, 400, { error: (e as Error).message })
+  }
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
@@ -140,6 +170,23 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { history: loadHistory().slice(-60), facts: loadFacts(), busy })
     }
     if (req.method === 'POST' && url.pathname === '/api/ask') return await ask(req, res)
+    if (req.method === 'GET' && url.pathname === '/api/painel') {
+      // Cada parte vem por conta própria: se uma falhar, as outras aparecem.
+      const city = process.env.KAIROS_CITY?.trim()
+      const [w, q, n, pc] = await Promise.allSettled([city ? weather(city) : Promise.resolve(null), quotes(), news(url.searchParams.get('assunto') ?? ''), pcStatus()])
+      const value = <T>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null)
+      const error = (r: PromiseSettledResult<unknown>) => (r.status === 'rejected' ? (r.reason as Error).message : null)
+      return json(res, 200, {
+        user: process.env.KAIROS_USER?.trim() || '',
+        city: city || '',
+        weather: value(w),
+        quotes: value(q),
+        news: value(n),
+        pc: value(pc),
+        errors: { weather: error(w), quotes: error(q), news: error(n) }
+      })
+    }
+    if (url.pathname.startsWith('/api/notas')) return await notesRoute(req, res, url)
     if (req.method === 'GET' && url.pathname.startsWith('/api/geo/')) {
       try {
         return json(res, 200, await geoRoute(url))

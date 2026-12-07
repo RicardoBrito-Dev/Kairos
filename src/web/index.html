@@ -42,9 +42,9 @@
         <nav class="tabs" id="tabs" role="tablist">
           <button class="tab active" data-tab="conversa" role="tab">Conversa</button>
           <button class="tab" data-tab="globo" role="tab">Globo</button>
-          <button class="tab soon" data-tab="painel" role="tab" title="Em breve">Painel</button>
+          <button class="tab" data-tab="painel" role="tab">Painel</button>
           <button class="tab soon" data-tab="cameras" role="tab" title="Em breve">Câmeras</button>
-          <button class="tab soon" data-tab="notas" role="tab" title="Em breve">Notas</button>
+          <button class="tab" data-tab="notas" role="tab">Notas</button>
           <button class="tab soon" data-tab="dia" role="tab" title="Em breve">Dia a dia</button>
         </nav>
 
@@ -83,6 +83,47 @@
           <div class="last-reply" id="last-reply-globo"></div>
         </div>
 
+        <div class="view" data-view="painel">
+          <div class="painel" id="painel">
+            <header class="painel-head">
+              <div>
+                <h2 id="painel-greeting">Olá</h2>
+                <p id="painel-date"></p>
+              </div>
+              <button class="ghost small-btn" id="painel-refresh" type="button">Atualizar</button>
+            </header>
+            <div class="cards">
+              <section class="card weather" id="card-weather"><h3>Clima</h3><div class="card-body">Carregando…</div></section>
+              <section class="card quotes" id="card-quotes"><h3>Cotações</h3><div class="card-body">Carregando…</div></section>
+              <section class="card pc" id="card-pc"><h3>Seu PC</h3><div class="card-body">Carregando…</div></section>
+              <section class="card news" id="card-news"><h3>Notícias</h3><div class="card-body">Carregando…</div></section>
+            </div>
+          </div>
+        </div>
+
+        <div class="view" data-view="notas">
+          <div class="notes">
+            <aside class="notes-list">
+              <div class="notes-tools">
+                <input id="notes-search" type="search" placeholder="Buscar nas notas…" />
+                <button class="new-note" id="notes-new" type="button" title="Nova nota">+</button>
+              </div>
+              <ul id="notes-items"></ul>
+            </aside>
+            <section class="note-editor" id="note-editor">
+              <div class="note-empty" id="note-empty">Escolha uma nota ou crie uma nova.<br /><small>O Kairos também anota por você: "anota nas ideias de beat: …"</small></div>
+              <header class="note-bar" id="note-bar" hidden>
+                <strong id="note-file"></strong>
+                <span class="note-status" id="note-status"></span>
+                <button class="ghost small-btn" id="note-toggle" type="button">Visualizar</button>
+                <button class="ghost small-btn danger" id="note-delete" type="button">Apagar</button>
+              </header>
+              <textarea id="note-text" spellcheck="true" hidden></textarea>
+              <article class="note-preview" id="note-preview" hidden></article>
+            </section>
+          </div>
+        </div>
+
         <div class="view" data-view="soon">
           <div class="soon-box">
             <h2 id="soon-title">Em breve</h2>
@@ -102,5 +143,7 @@
     <div class="toast" id="toast" role="status"></div>
     <script src="app.js"></script>
     <script src="globe.js"></script>
+    <script src="painel.js"></script>
+    <script src="notas.js"></script>
   </body>
 </html>

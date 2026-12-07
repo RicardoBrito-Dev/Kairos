@@ -58,3 +58,49 @@ export const buscarNotas = tool(
       .join('\n\n---\n\n')
   }
 )
+
+// ---------------------------------------------------------------------------
+// Para a aba Notas: listar, abrir, salvar e apagar. Só arquivos .md dentro da pasta das notas.
+// ---------------------------------------------------------------------------
+
+/** Aceita só um nome de arquivo simples terminado em .md (nada de "..\" para sair da pasta). */
+function safeFile(name: string): string {
+  const base = String(name ?? '').split(/[\\/]/).pop() ?? ''
+  if (!/^[^<>:"|?*\x00-\x1f]{1,80}\.md$/i.test(base) || base.startsWith('.')) throw new Error('nome de nota inválido')
+  return join(notesDir(), base)
+}
+
+export async function listNoteFiles(): Promise<{ file: string; title: string; modified: number; preview: string }[]> {
+  const dir = notesDir()
+  if (!existsSync(dir)) return []
+  const files = (await readdir(dir)).filter((f) => f.toLowerCase().endsWith('.md'))
+  const notes = await Promise.all(
+    files.map(async (file) => {
+      const content = await readFile(join(dir, file), 'utf-8')
+      const title = content.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? file.replace(/\.md$/i, '')
+      const preview = content.replace(/^#.*$/m, '').replace(/[#*_`>-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+      return { file, title, modified: (await stat(join(dir, file))).mtimeMs, preview }
+    })
+  )
+  return notes.sort((a, b) => b.modified - a.modified)
+}
+
+export const readNoteFile = (name: string): Promise<string> => readFile(safeFile(name), 'utf-8')
+
+export async function writeNoteFile(name: string, content: string): Promise<void> {
+  await mkdir(notesDir(), { recursive: true })
+  await writeFile(safeFile(name), content, 'utf-8')
+}
+
+export async function deleteNoteFile(name: string): Promise<void> {
+  const { unlink } = await import('node:fs/promises')
+  await unlink(safeFile(name))
+}
+
+/** Nome de arquivo novo a partir do título, sem sobrescrever outra nota. */
+export function newNoteFile(title: string): string {
+  const base = fileName(title).replace(/\.md$/, '')
+  let name = `${base}.md`
+  for (let i = 2; existsSync(join(notesDir(), name)); i++) name = `${base}-${i}.md`
+  return name
+}

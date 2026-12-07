@@ -52,6 +52,11 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 
 Funciona por clique (camadas à esquerda, lista à direita, clique para voar até o ponto) e por comando: o Kairos abre a aba e leva a câmera até o lugar. O globo usa a biblioteca globe.gl, carregada da internet; sem internet, as listas continuam funcionando. Para os aviões, ponha sua cidade em `KAIROS_CITY` no `.env`. De longe os aviões do mundo aparecem como pontinhos (atualizam a cada 5 min sem conta no OpenSky, ou a cada 1 min com `OPENSKY_CLIENT_ID`/`OPENSKY_CLIENT_SECRET`); de perto viram desenhos e andam pela velocidade e rumo de cada um.
 
+**Abas, etapa 2: Painel do dia e Notas.**
+
+- **Painel**: saudação, clima com previsão de 5 dias (Open-Meteo), dólar, euro, bitcoin e ethereum (AwesomeAPI), uso do processador e da memória, e as manchetes do Brasil (Google Notícias). Atualiza sozinho a cada 2 min. No chat: "quanto tá o dólar?", "quais as notícias?", "notícias do Flamengo".
+- **Notas**: lista com busca, editor que salva sozinho (ou `Ctrl+S`), prévia formatada (títulos, listas, negrito, caixinhas `- [ ]`), nova nota e apagar (pede um segundo clique). São os mesmos arquivos que o Kairos anota em `Documentos\Kairos\Notas`.
+
 A página só aceita conexões do próprio PC e usa um token aleatório a cada vez que abre, então outros sites não conseguem mandar comandos para o Kairos.
 
 As marcadas com ⚠ perguntam **"Posso? (s/n)"** antes de executar. As notas ficam em `Documentos\Kairos\Notas`, em arquivos `.md`.
@@ -124,5 +129,5 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 3. ~~Memória~~ (feito)
 4. Voz: ouvir (Whisper no Groq) e falar
 5. ~~Interface~~ (feito; Electron com bandeja e atalho global fica para depois)
-6. Abas: ~~Globo~~ (feito) · Painel do dia e Notas · Câmeras ao vivo · Dia a dia (música, Xeque Mate, canal)
+6. Abas: ~~Globo~~ · ~~Painel do dia e Notas~~ (feito) · Câmeras ao vivo · Dia a dia (música, Xeque Mate, canal)
 7. Voz e Electron (bandeja e atalho global)
