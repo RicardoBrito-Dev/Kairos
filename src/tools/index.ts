@@ -1,0 +1,26 @@
+// Lista de todas as ferramentas do Kairos.
+// Para criar uma nova: escreva com tool(...) num arquivo desta pasta e coloque ela aqui.
+
+import type { Tool } from './tool.ts'
+import { dataEHora, previsaoDoTempo } from './tempo.ts'
+import { abrirSite, pesquisarWeb } from './web.ts'
+import { abrirAplicativo } from './apps.ts'
+import { anotar, buscarNotas } from './notas.ts'
+import { energia, executarPowershell, statusDoPc } from './sistema.ts'
+
+export const TOOLS: Tool[] = [
+  dataEHora,
+  previsaoDoTempo,
+  pesquisarWeb,
+  abrirSite,
+  abrirAplicativo,
+  anotar,
+  buscarNotas,
+  statusDoPc,
+  energia,
+  executarPowershell
+]
+
+export const findTool = (name: string): Tool | undefined => TOOLS.find((t) => t.spec.function.name === name)
+
+export type { Confirmation, Tool } from './tool.ts'

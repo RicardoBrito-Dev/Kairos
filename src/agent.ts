@@ -1,0 +1,128 @@
+// O coração do Kairos: o loop do agente.
+//
+//   1. Manda a conversa + a lista de ferramentas para a IA.
+//   2. Se a IA respondeu com texto, acabou: esse texto é a resposta.
+//   3. Se pediu ferramentas, executa cada uma (pedindo "sim" antes das arriscadas),
+//      devolve o resultado e volta ao passo 1.
+//
+// Tem um limite de voltas para nunca ficar preso num loop infinito.
+
+import { chat, type Message } from './groq.ts'
+import { findTool, TOOLS, type Confirmation } from './tools/index.ts'
+import { notesDir } from './tools/notas.ts'
+
+const MAX_ROUNDS = 6
+/** Mesma ferramenta no mesmo pedido: depois disso, a IA tem que responder com o que já tem. */
+const MAX_CALLS_PER_TOOL = 3
+/** Quantas mensagens antigas (pergunta e resposta) vão junto como contexto. */
+const CONTEXT_MESSAGES = 16
+
+function systemPrompt(): string {
+  const user = process.env.KAIROS_USER?.trim()
+  const city = process.env.KAIROS_CITY?.trim()
+  return [
+    `Você é o Kairos, assistente pessoal${user ? ` de ${user}` : ''}, rodando no PC dele (Windows).`,
+    'Responda sempre em português do Brasil, de forma curta e natural.',
+    'Use as ferramentas para agir e para todo dado que muda (hora, clima, notícias, preços); nunca invente.',
+    'Nunca diga que fez algo se a ferramenta não confirmou.',
+    'Ações arriscadas (desligar, reiniciar, comandos do PowerShell) pedem confirmação ao usuário automaticamente: só chame a ferramenta, não pergunte antes.',
+    'Se o usuário recusar uma ação, não tente de novo de outro jeito.',
+    `As notas ficam em ${notesDir()}.`,
+    city ? `A cidade padrão do usuário é ${city}.` : '',
+    `Agora é ${new Date().toLocaleString('pt-BR', { dateStyle: 'full', timeStyle: 'short' })}.`
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+export interface AgentOptions {
+  /** Avisa cada ferramenta usada (o terminal mostra a linha ⚙). */
+  onStep?: (event: { tool: string; args: Record<string, any>; result: string }) => void
+  /** Pergunta ao usuário se pode executar uma ação arriscada. Sem isso, nada arriscado roda. */
+  onConfirm?: (confirmation: Confirmation) => Promise<boolean>
+}
+
+export class Agent {
+  /** Só perguntas e respostas finais: os resultados brutos das ferramentas não ficam (economiza tokens). */
+  private history: Message[] = []
+  private options: AgentOptions
+
+  constructor(options: AgentOptions = {}) {
+    this.options = options
+  }
+
+  async ask(text: string): Promise<string> {
+    const messages: Message[] = [
+      { role: 'system', content: systemPrompt() },
+      ...this.history.slice(-CONTEXT_MESSAGES),
+      { role: 'user', content: text }
+    ]
+    const tools = TOOLS.map((t) => t.spec)
+    const calls = new Map<string, number>()
+
+    for (let round = 0; round < MAX_ROUNDS; round++) {
+      const reply = await chat(messages, tools)
+
+      // A IA respondeu com texto: fim.
+      if (!reply.tool_calls) {
+        const answer = reply.content?.trim() || 'Pronto.'
+        this.history.push({ role: 'user', content: text }, { role: 'assistant', content: answer })
+        return answer
+      }
+
+      // A IA pediu ferramentas: o pedido entra na conversa e cada resultado volta para ela.
+      messages.push({ role: 'assistant', content: reply.content, tool_calls: reply.tool_calls })
+      for (const call of reply.tool_calls) {
+        const count = (calls.get(call.function.name) ?? 0) + 1
+        calls.set(call.function.name, count)
+        const result =
+          count > MAX_CALLS_PER_TOOL
+            ? `Você já usou ${call.function.name} ${MAX_CALLS_PER_TOOL} vezes neste pedido. Não chame de novo: responda agora com o que já tem.`
+            : await this.runTool(call.function.name, call.function.arguments)
+        messages.push({ role: 'tool', tool_call_id: call.id, content: result })
+      }
+    }
+
+    // Acabaram as voltas: pede uma resposta final, sem ferramentas, com o que juntou até aqui.
+    const last = await chat([...messages, { role: 'user', content: 'Responda agora, em poucas frases, com o que você conseguiu. Se não conseguiu, diga isso.' }], [])
+    const answer = last.content?.trim() || 'Não consegui concluir. Pode reformular o pedido?'
+    this.history.push({ role: 'user', content: text }, { role: 'assistant', content: answer })
+    return answer
+  }
+
+  private async runTool(name: string, rawArgs: string): Promise<string> {
+    const tool = findTool(name)
+    if (!tool) return `Ferramenta desconhecida: ${name}`
+    let args: Record<string, any> = {}
+    try {
+      args = JSON.parse(rawArgs || '{}') ?? {}
+    } catch {
+      /* argumentos quebrados: segue com nenhum */
+    }
+
+    // Ação arriscada: só segue com o "sim" do usuário.
+    const confirmation = tool.confirm?.(args)
+    if (confirmation) {
+      const approved = this.options.onConfirm ? await this.options.onConfirm(confirmation) : false
+      if (!approved) {
+        const result = 'O usuário NÃO autorizou esta ação. Nada foi feito. Avise que cancelou e não tente de novo.'
+        this.options.onStep?.({ tool: name, args, result: 'cancelado pelo usuário' })
+        return result
+      }
+    }
+
+    let result: string
+    try {
+      result = await tool.run(args)
+    } catch (e) {
+      // O erro vira resultado: a IA lê e explica para o usuário, em vez de o programa cair.
+      result = `A ferramenta falhou: ${(e as Error).message}`
+    }
+    this.options.onStep?.({ tool: name, args, result })
+    return result
+  }
+
+  clear(): void {
+    this.history = []
+  }
+}
