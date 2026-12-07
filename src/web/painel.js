@@ -11,6 +11,7 @@
 
   let timer = null
   let clock = null
+  let pcTimer = null
   let loading = false
   let userName = ''
 
@@ -53,19 +54,60 @@
     )
   }
 
-  function bar(label, pct, detail) {
+  /** Barra de uso. detail é texto (escapado); detailHtml é HTML já pronto (com partes escapadas). */
+  function bar(label, pct, detail, extraClass = '', detailHtml = '') {
     const level = pct >= 85 ? 'high' : pct >= 60 ? 'mid' : 'low'
-    return `<div class="meter"><div class="meter-top"><span>${label}</span><b>${pct}%</b></div><div class="meter-track"><div class="meter-fill ${level}" style="width:${Math.min(100, pct)}%"></div></div><small class="muted">${esc(detail)}</small></div>`
+    const small = detailHtml || (detail ? esc(detail) : '')
+    return `<div class="meter ${extraClass}"><div class="meter-top"><span>${label}</span><b>${pct}%</b></div><div class="meter-track"><div class="meter-fill ${level}" style="width:${Math.min(100, pct)}%"></div></div>${small ? `<small class="muted">${small}</small>` : ''}</div>`
   }
+
+  const mem = (mb) => (mb >= 1024 ? `${(mb / 1024).toFixed(1).replace('.', ',')} GB` : `${mb} MB`)
+  const speed = (kb) => (kb >= 1024 ? `${(kb / 1024).toFixed(1).replace('.', ',')} MB/s` : `${kb} KB/s`)
+  const num = (n) => n.toLocaleString('pt-BR')
 
   function renderPc(pc) {
     if (!pc) return body('card-pc', '<p class="muted">Não consegui ler o PC.</p>')
+    const meters = [
+      bar('Processador', pc.cpuPct, `${pc.cpuModel} · ${pc.cores} núcleos`),
+      bar('Memória', pc.ramPct, `${num(pc.ramUsedGb)} de ${num(pc.ramTotalGb)} GB`)
+    ]
+    if (pc.gpu) {
+      // A temperatura vai ao lado do nome (não some cortada no fim da linha).
+      const temp = pc.gpu.tempC != null ? ` <small class="${pc.gpu.tempC >= 80 ? 'down' : pc.gpu.tempC >= 70 ? 'warn' : ''}">🌡 ${pc.gpu.tempC} °C</small>` : ''
+      meters.push(bar(`Placa de vídeo${temp}`, pc.gpu.usagePct, `${pc.gpu.name} · VRAM ${mem(pc.gpu.vramUsedMb)} de ${mem(pc.gpu.vramTotalMb)}`))
+    }
+    const disks = pc.disks.map((d) => bar(`Disco ${esc(d.drive)}${d.label ? ` <small>${esc(d.label)}</small>` : ''}`, d.usedPct, `${num(d.freeGb)} GB livres de ${num(d.totalGb)} GB`, 'disk')).join('')
+    const apps = pc.apps.length
+      ? `<ul class="apps">${pc.apps.map((a) => `<li><span>${esc(a.name)}${a.count > 1 ? ` <small>×${a.count}</small>` : ''}</span><b>${mem(a.memoryMb)}</b></li>`).join('')}</ul>`
+      : '<p class="muted small">Carregando…</p>'
+    const info = [
+      pc.windows && ['Sistema', pc.windows],
+      ['Nome do PC', pc.hostname],
+      pc.ip && ['IP na rede', pc.ip],
+      ['Ligado há', `${pc.uptimeH} h`],
+      pc.net && ['Internet agora', `↓ ${speed(pc.net.downKBs)} · ↑ ${speed(pc.net.upKBs)}`],
+      pc.battery && ['Bateria', `${pc.battery.pct}%${pc.battery.charging ? ' ⚡ carregando' : ''}`],
+      !pc.gpu && pc.gpuName && ['Placa de vídeo', pc.gpuName]
+    ].filter(Boolean)
     body(
       'card-pc',
-      bar('Processador', pc.cpuPct, `${pc.cpuModel} · ${pc.cores} núcleos`) +
-        bar('Memória', pc.ramPct, `${pc.ramUsedGb.toLocaleString('pt-BR')} de ${pc.ramTotalGb.toLocaleString('pt-BR')} GB`) +
-        `<p class="muted small">Ligado há ${pc.uptimeH} h</p>`
+      `<div class="pc-meters">${meters.join('')}</div>
+       ${disks ? `<div class="pc-disks">${disks}</div>` : ''}
+       <div class="pc-bottom">
+         <div><h4>Mais usando memória</h4>${apps}</div>
+         <div><h4>Sistema</h4><dl class="pc-info">${info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>
+       </div>`
     )
+  }
+
+  /** O card do PC atualiza mais rápido que o resto (a cada 5 s). */
+  async function refreshPc() {
+    try {
+      const res = await window.KairosApi('/api/pc')
+      if (res.ok) renderPc(await res.json())
+    } catch {
+      /* tenta de novo no próximo ciclo */
+    }
   }
 
   function renderNews(list, error) {
@@ -107,11 +149,14 @@
       clearInterval(timer)
       clearInterval(clock)
       timer = setInterval(refresh, 120_000)
+      clearInterval(pcTimer)
+      pcTimer = setInterval(refreshPc, 5000)
       clock = setInterval(() => greeting(userName), 30_000)
     },
     deactivate() {
       clearInterval(timer)
       clearInterval(clock)
+      clearInterval(pcTimer)
     },
     refresh() {
       if (document.querySelector('[data-view="painel"]').classList.contains('active')) refresh()

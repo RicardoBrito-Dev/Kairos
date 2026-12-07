@@ -2,9 +2,8 @@
 //   Clima:     Open-Meteo
 //   Cotações:  AwesomeAPI (dólar, euro, bitcoin em reais)
 //   Notícias:  Google Notícias (RSS, Brasil)
-//   PC:        o próprio Node (memória, processador, tempo ligado)
+//   PC:        veja pc.ts
 
-import { cpus, freemem, totalmem, uptime } from 'node:os'
 import { geocode } from './geo.ts'
 
 const cache = new Map<string, { at: number; value: unknown }>()
@@ -138,46 +137,4 @@ export function news(topic = ''): Promise<News[]> {
       return { title, source, url: tag('link'), at: Date.parse(tag('pubDate')) || Date.now() }
     })
   })
-}
-
-// ---------------------------------------------------------------------------
-// PC
-// ---------------------------------------------------------------------------
-
-function cpuTimes() {
-  return cpus().reduce(
-    (acc, c) => {
-      const total = Object.values(c.times).reduce((a, b) => a + b, 0)
-      return { idle: acc.idle + c.times.idle, total: acc.total + total }
-    },
-    { idle: 0, total: 0 }
-  )
-}
-
-export interface PcStatus {
-  cpuPct: number
-  cpuModel: string
-  cores: number
-  ramUsedGb: number
-  ramTotalGb: number
-  ramPct: number
-  uptimeH: number
-}
-
-/** Uso do processador medido em 300 ms (o Windows não tem "loadavg"). */
-export async function pcStatus(): Promise<PcStatus> {
-  const a = cpuTimes()
-  await new Promise((r) => setTimeout(r, 300))
-  const b = cpuTimes()
-  const busy = 1 - (b.idle - a.idle) / Math.max(1, b.total - a.total)
-  const used = totalmem() - freemem()
-  return {
-    cpuPct: Math.round(busy * 100),
-    cpuModel: cpus()[0]?.model.trim() ?? '',
-    cores: cpus().length,
-    ramUsedGb: Math.round((used / 1024 ** 3) * 10) / 10,
-    ramTotalGb: Math.round((totalmem() / 1024 ** 3) * 10) / 10,
-    ramPct: Math.round((used / totalmem()) * 100),
-    uptimeH: Math.floor(uptime() / 3600)
-  }
 }

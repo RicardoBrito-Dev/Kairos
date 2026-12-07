@@ -1,15 +1,16 @@
 // Ações no sistema. As perigosas SEMPRE pedem confirmação (veja o "confirm" de cada uma).
 
-import { freemem, totalmem, cpus, uptime } from 'node:os'
+import { pcAsText, pcDetails } from '../pc.ts'
 import { isWindows, powershell, run } from '../os.ts'
 import { choice, text, tool } from './tool.ts'
 
-export const statusDoPc = tool('status_do_pc', 'Uso de memória RAM, processador e há quanto tempo o PC está ligado.', {}, [], async () => {
-  const gb = (n: number) => (n / 1024 ** 3).toFixed(1).replace('.', ',')
-  const used = totalmem() - freemem()
-  const hours = Math.floor(uptime() / 3600)
-  return `RAM: ${gb(used)} de ${gb(totalmem())} GB em uso (${Math.round((used / totalmem()) * 100)}%). Processador: ${cpus()[0]?.model.trim()} com ${cpus().length} núcleos. Ligado há ${hours} h.`
-})
+export const statusDoPc = tool(
+  'status_do_pc',
+  'Estado do PC: processador, memória, placa de vídeo (uso, VRAM, temperatura), espaço nos discos, apps que mais gastam memória, bateria, rede e há quanto tempo está ligado.',
+  {},
+  [],
+  async () => pcAsText(await pcDetails(true))
+)
 
 const POWER: Record<string, { label: string; file: string; args: string[] }> = {
   bloquear: { label: 'Bloquear o PC', file: 'rundll32.exe', args: ['user32.dll,LockWorkStation'] },

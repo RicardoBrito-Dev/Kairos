@@ -14,7 +14,8 @@ import { loadFacts, loadHistory } from './memory.ts'
 import { isWindows, openUrl } from './os.ts'
 import { spawn } from 'node:child_process'
 import { setUiSink } from './ui.ts'
-import { news, pcStatus, quotes, weather } from './painel.ts'
+import { news, quotes, weather } from './painel.ts'
+import { pcDetails } from './pc.ts'
 import { deleteNoteFile, listNoteFiles, newNoteFile, readNoteFile, writeNoteFile } from './tools/notas.ts'
 import { country, earthquakes, geocode, iss, nasaEvents, planes, worldPlanes } from './geo.ts'
 
@@ -173,7 +174,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/painel') {
       // Cada parte vem por conta própria: se uma falhar, as outras aparecem.
       const city = process.env.KAIROS_CITY?.trim()
-      const [w, q, n, pc] = await Promise.allSettled([city ? weather(city) : Promise.resolve(null), quotes(), news(url.searchParams.get('assunto') ?? ''), pcStatus()])
+      const [w, q, n, pc] = await Promise.allSettled([city ? weather(city) : Promise.resolve(null), quotes(), news(url.searchParams.get('assunto') ?? ''), pcDetails()])
       const value = <T>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.value : null)
       const error = (r: PromiseSettledResult<unknown>) => (r.status === 'rejected' ? (r.reason as Error).message : null)
       return json(res, 200, {
@@ -186,6 +187,7 @@ const server = createServer(async (req, res) => {
         errors: { weather: error(w), quotes: error(q), news: error(n) }
       })
     }
+    if (req.method === 'GET' && url.pathname === '/api/pc') return json(res, 200, await pcDetails())
     if (url.pathname.startsWith('/api/notas')) return await notesRoute(req, res, url)
     if (req.method === 'GET' && url.pathname.startsWith('/api/geo/')) {
       try {
