@@ -63,7 +63,7 @@ async function geoRoute(url: URL): Promise<unknown> {
     const lat = Number(url.searchParams.get('lat'))
     const lng = Number(url.searchParams.get('lng'))
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('faltou lat/lng')
-    return planes(lat, lng, Number(url.searchParams.get('raio')) || 150)
+    return planes(lat, lng, Math.min(460, Number(url.searchParams.get('raio')) || 450))
   }
   if (layer === 'cidade') {
     const city = process.env.KAIROS_CITY?.trim()

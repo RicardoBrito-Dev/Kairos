@@ -81,12 +81,14 @@
       .htmlLng('lng')
       .htmlAltitude((d) => d.alt)
       .htmlElement((d) => markerFor(d))
-      .htmlTransitionDuration(1000) // aviões andam suave de uma posição para a outra
+      .htmlTransitionDuration(0)
     // Esconde o que está atrás do globo (nas versões que suportam).
     if (typeof world.htmlElementVisibilityModifier === 'function')
       world.htmlElementVisibilityModifier((el, visible) => (el.style.opacity = visible ? '' : '0'))
     world.controls().autoRotate = true
     world.controls().autoRotateSpeed = 0.35
+    // Quando você para de girar sobre outra região, os aviões de lá são buscados.
+    world.controls().addEventListener?.('end', followView)
     world.pointOfView({ lat: -15, lng: -50, altitude: 2.4 })
     resize()
     window.addEventListener('resize', resize)
@@ -115,13 +117,13 @@
           state.planesCenter = city ? { ...city, where: `de ${city.name}` } : pov ? { lat: pov.lat, lng: pov.lng, where: 'do centro do globo' } : { lat: -23.55, lng: -46.63, where: 'de São Paulo' }
         }
         const c = state.planesCenter
-        const found = await api(`/api/geo/avioes?lat=${c.lat}&lng=${c.lng}`)
+        const found = await api(`/api/geo/avioes?lat=${c.lat}&lng=${c.lng}&raio=450`)
         state.planes = found.list
         state.planesInfo = { ...found, where: c.where ?? (c.name ? `de ${c.name}` : 'do ponto escolhido') }
       }
     } catch (e) {
       console.warn('camada', layer, e.message)
-      if (layer === 'avioes') state.planesInfo = { list: [], problems: [e.message], radiusKm: 150, where: state.planesCenter?.where ?? '' }
+      if (layer === 'avioes') state.planesInfo = { list: [], problems: [e.message], radiusKm: 450, where: state.planesCenter?.where ?? '' }
     }
     render()
   }
@@ -156,16 +158,24 @@
   /** Os elementos ficam guardados por chave: atualizar a posição não recria o desenho. */
   const elements = new Map()
 
+  /**
+   * O globo move o elemento de fora a cada quadro (transform). Por isso o desenho fica num
+   * elemento de dentro: nada de CSS mexendo no transform de fora (senão os dois brigam e trava).
+   */
   function markerFor(d) {
-    let el = elements.get(d.key)
-    if (!el) {
-      el = document.createElement('div')
-      el.addEventListener('click', (e) => {
+    let anchor = elements.get(d.key)
+    if (!anchor) {
+      anchor = document.createElement('div')
+      anchor.className = 'marker-anchor'
+      const inner = document.createElement('div')
+      inner.addEventListener('click', (e) => {
         e.stopPropagation()
         select(d.key, true)
       })
-      elements.set(d.key, el)
+      anchor.append(inner)
+      elements.set(d.key, anchor)
     }
+    const el = anchor.firstChild
     el.className = `marker ${d.kind}${state.selected === d.key ? ' selected' : ''}`
     el.dataset.tip = d.tip ?? ''
     if (d.kind === 'plane') {
@@ -183,7 +193,7 @@
     } else if (d.kind === 'place') {
       el.textContent = d.name
     }
-    return el
+    return anchor
   }
 
   /** Tudo o que deve aparecer no globo agora, com a dica que aparece ao passar o mouse. */
@@ -226,7 +236,7 @@
     const hint = $('planes-hint')
     const info = state.planesInfo
     if (!state.layers.avioes || !info) {
-      hint.textContent = 'Aviões num raio de 150 km da sua cidade (KAIROS_CITY) ou do centro do globo.'
+      hint.textContent = 'Aviões até ~450 km da sua cidade (KAIROS_CITY). Gire o globo e pare sobre outra região para ver os aviões de lá.'
       return
     }
     hint.textContent = info.list.length
@@ -315,8 +325,8 @@
   function select(key, fly) {
     const before = state.selected
     state.selected = key
-    elements.get(before)?.classList.remove('selected')
-    elements.get(key)?.classList.add('selected')
+    elements.get(before)?.firstChild?.classList.remove('selected')
+    elements.get(key)?.firstChild?.classList.add('selected')
     renderDetail(key)
     const item = find(key)
     if (fly && item && world) {
@@ -337,6 +347,26 @@
       else render()
     }
   })
+
+  let followTimer = null
+  function followView() {
+    clearTimeout(followTimer)
+    followTimer = setTimeout(() => {
+      if (!state.layers.avioes || !world) return
+      const pov = world.pointOfView()
+      const c = state.planesCenter
+      // Só de perto (de longe, o raio de ~460 km não faz sentido) e se mudou bastante de lugar.
+      if (pov.altitude > 1.6 || (c && distKm(c, pov) < 250)) return
+      state.planesCenter = { lat: pov.lat, lng: pov.lng, where: 'da região na tela' }
+      refresh('avioes')
+    }, 700)
+  }
+
+  function distKm(a, b) {
+    const r = Math.PI / 180
+    const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2
+    return 12742 * Math.asin(Math.sqrt(h))
+  }
 
   // Procurar aviões no centro do que está na tela.
   $('planes-here').onclick = () => {

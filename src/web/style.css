@@ -310,7 +310,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #info-detail p { margin: 2px 0; color: var(--muted); font-size: 12px; }
 #info-detail a { color: var(--accent); font-size: 12px; }
 /* Marcadores no globo */
-.marker { pointer-events: auto; cursor: pointer; transform: translate(-50%, -50%); position: relative; line-height: 1; }
+.marker-anchor { pointer-events: none; }
+.marker { pointer-events: auto; cursor: pointer; position: relative; line-height: 1; }
 .marker::after {
   content: attr(data-tip);
   position: absolute;
@@ -331,8 +332,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .marker:hover::after, .marker.selected::after { opacity: 1; }
 .marker:hover, .marker.selected { z-index: 10; }
 
-.marker.plane { width: 20px; height: 20px; filter: drop-shadow(0 0 4px currentColor); transition: transform 0.2s; }
-.marker.plane svg { width: 100%; height: 100%; fill: currentColor; transition: transform 1s; }
+.marker.plane { width: 18px; height: 18px; filter: drop-shadow(0 0 3px currentColor); }
+.marker.plane svg { display: block; width: 100%; height: 100%; fill: currentColor; }
 .marker.plane.selected { width: 28px; height: 28px; }
 
 .marker.quake {
@@ -359,7 +360,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .marker.iss { color: #fff; font: 600 11px 'Segoe UI', sans-serif; letter-spacing: 0.08em; text-shadow: 0 0 8px #38e1ff; white-space: nowrap; }
 .marker.iss::before { content: '🛰 '; font-size: 18px; vertical-align: middle; }
 
-.marker.place { color: var(--accent); font: 600 12px 'Segoe UI', sans-serif; white-space: nowrap; transform: translate(-50%, -100%); text-shadow: 0 0 6px #000; }
+.marker.place { color: var(--accent); font: 600 12px 'Segoe UI', sans-serif; white-space: nowrap; margin-top: -18px; text-shadow: 0 0 6px #000; }
 .marker.place::before { content: '◉ '; }
 
 @keyframes quake-pulse { from { transform: scale(0.6); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }

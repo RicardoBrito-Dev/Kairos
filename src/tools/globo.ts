@@ -95,9 +95,9 @@ export const globo = tool(
     if (acao === 'avioes') {
       const p = await place(target)
       if (!p) return 'Não sei de qual cidade. Pergunte ao usuário (ou ele pode pôr KAIROS_CITY no .env).'
-      const found = await planes(p.lat, p.lng, 150)
+      const found = await planes(p.lat, p.lng, 450)
       const list = found.list
-      emitUi({ tab: 'globo', layer: 'avioes', center: { lat: p.lat, lng: p.lng, name: p.name }, focus: { lat: p.lat, lng: p.lng, altitude: found.radiusKm > 150 ? 0.9 : 0.35 } })
+      emitUi({ tab: 'globo', layer: 'avioes', center: { lat: p.lat, lng: p.lng, name: p.name }, focus: { lat: p.lat, lng: p.lng, altitude: 0.9 } })
       if (!list.length) return `Nenhum avião encontrado num raio de ${found.radiusKm} km de ${p.name}. As redes de antenas podem não cobrir essa região (${found.problems.join('; ')}).`
       const flying = list.filter((a) => a.altitudeM !== 0)
       const near = list[0]

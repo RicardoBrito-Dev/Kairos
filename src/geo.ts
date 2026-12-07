@@ -201,8 +201,8 @@ async function planesOnce(lat: number, lng: number, radiusKm: number, problems: 
   return null
 }
 
-/** Aviões em volta de um ponto. Se não achar nada em 150 km, tenta 450 km (o máximo das redes). */
-export function planes(lat: number, lng: number, radiusKm = 150): Promise<PlanesResult> {
+/** Aviões em volta de um ponto (até ~460 km, o máximo das redes). Se não achar nada no raio pedido, tenta o máximo. */
+export function planes(lat: number, lng: number, radiusKm = 450): Promise<PlanesResult> {
   const key = `planes:${lat.toFixed(1)},${lng.toFixed(1)},${radiusKm}`
   return cached(key, 15_000, async () => {
     const problems: string[] = []
