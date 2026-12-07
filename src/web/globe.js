@@ -264,9 +264,9 @@
   function applyStyle() {
     if (!world) return
     const alt = world.pointOfView().altitude
-    // Automático: de longe as luzes da noite (bonito); abaixo de ~1,3 vira satélite (nítido).
+    // Automático: de longe as luzes da noite; de perto o mapa escuro (nítido e no tema do Kairos).
     let style = state.mapStyle
-    if (style === 'auto') style = alt < (currentStyle === 'satelite' ? 1.5 : 1.3) ? 'satelite' : 'noite'
+    if (style === 'auto') style = alt < (currentStyle === 'escuro' ? 1.5 : 1.3) ? 'escuro' : 'noite'
     const tiles = TILES[style]
     const canTile = typeof world.globeTileEngineUrl === 'function'
     const key = `${style}|${state.layers.noite}`
