@@ -58,6 +58,11 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 | Mapa nítido de perto | Esri (escuro e satélite), OpenStreetMap (ruas) | escolha em "Mapa" nas camadas; no Automático, luzes da noite de longe e mapa escuro de perto |
 | Divisas e nomes de perto | Natural Earth (estados e cidades do mundo) + IBGE (municípios do Brasil) | aproxime: aparecem as divisas e nomes dos estados, depois as cidades e, no Brasil, os municípios |
 | Busca de lugar | Photon (OpenStreetMap) | campo de busca nas camadas, ou "me mostra a Avenida Pelinca" |
+| Queimadas (24 h) | NASA FIRMS (satélites VIIRS NOAA-20 e NOAA-21) | "tem queimada perto daqui?" (focos agrupados em áreas de ~11 km; com `KAIROS_FIRMS`, a chave grátis da NASA, usa a API) |
+| Raios (15 min) | NOAA nowCOAST (rede em solo) | "mostra os raios" (amarelo fraco até magenta forte; melhor cobertura nas Américas) |
+| Nuvens | NOAA GMGSI (infravermelho, de hora em hora, dia e noite) | "mostra as nuvens" (aparecem de longe; de perto o mapa entra no lugar) |
+| Vento | modelo GFS da NOAA (10 m, grade de 1°) | "como tá o vento aqui?" (linhas correndo no sentido do vento, cor pela força) |
+| Rotas de A até B | OSRM (OpenStreetMap), de carro | "quanto tempo de Campos até Macaé?" ou "🚗 Rota de A até B" nas camadas (distância, tempo sem trânsito e link pro Google Maps com trânsito) |
 
 Funciona por clique (camadas à esquerda, lista à direita, clique para voar até o ponto) e por comando: o Kairos abre a aba e leva a câmera até o lugar. O globo usa a biblioteca globe.gl, carregada da internet; sem internet, as listas continuam funcionando. Para os aviões, ponha sua cidade em `KAIROS_CITY` no `.env`. De longe os aviões do mundo aparecem como pontinhos (atualizam a cada 5 min sem conta no OpenSky, ou a cada 1 min com `OPENSKY_CLIENT_ID`/`OPENSKY_CLIENT_SECRET`); de perto viram desenhos e andam pela velocidade e rumo de cada um.
 
@@ -86,6 +91,10 @@ Formatos: MP4 toca em todo lugar. MKV e AVI às vezes não tocam no navegador ne
 **Favoritos.** Estrela ☆ em canais, filmes, rádios (no player e na ficha do globo) e câmeras. Aparecem na seção ⭐ Favoritos da TV, no grupo ⭐ Favoritas das Câmeras e numa lista embaixo do player de rádio (mesmo sem nada tocando). Ficam em `%APPDATA%\kairos\favoritos.json`. No chat: "quais são meus favoritos?", "toca minha rádio favorita", "coloca meu canal favorito".
 
 **Lembretes e alarmes.** "Me lembra às 18h de mandar o beat pro cliente", "me avisa daqui 20 minutos", "me acorda amanhã às 7" (alarme com som até você dispensar), "todo dia às 9 me lembra de postar o corte". Também pelo card **Lembretes e alarmes** no Painel. Na hora aparece um aviso na janela (PC e celular com a página aberta, com botão Adiar 10 min) e uma notificação do Windows. Se o PC estava desligado, avisa quando o Kairos abrir (até 12 h depois). Ficam em `%APPDATA%\kairos\lembretes.json`.
+
+**"Me avisa quando…".** O Kairos fica de olho em algo que muda e avisa no PC e no celular quando acontecer: "me avisa quando o Flamengo fizer gol", "fica de olho no preço do Serum e me avisa se baixar", "me avisa quando o dólar passar de 6 reais", "me avisa quando sair vídeo novo no canal X". De tempos em tempos (padrão 10 min) ele pergunta em silêncio, só com ferramentas de consulta (nada muda na tela), e uma IA pequena compara com a rodada anterior. Com condição, encerra sozinho quando ela acontece. Cada aviso tem prazo (padrão 6 h, até 7 dias) para não gastar a cota do Groq. Aparecem no card **Lembretes e alarmes** (👀), com o ✕ para parar. Ficam em `%APPDATA%\kairos\avisos.json`.
+
+**Contas a pagar (card no Painel).** **📎 Ler boleto**: foto, print ou PDF (o OCR do Windows lê; se não achar a linha, a IA de visão transcreve os números). Ou cole a **linha digitável**. O Kairos confere a linha pelos dígitos verificadores (regras da Febraban): se fechar, valor e vencimento são confiáveis; se não, avisa para conferir no papel. Nada é salvo sem o **Salvar conta**. Avisa na véspera, no dia (com a linha para copiar) e no dia seguinte se ficou em aberto; entra no resumo do dia. Botões: 📋 copiar a linha para pagar no app do banco, ✓ paga, ✕ apagar. No chat: "quais contas vencem essa semana?", "paguei a da Enel", "anota esse boleto: 34191.09123…" (pede confirmação antes de salvar). Ficam só em `%APPDATA%\kairos\contas.json` (o arquivo do boleto não é guardado). Conta de luz/água/telefone não traz o vencimento na linha: informe ao salvar.
 
 **Avisos no celular (opcional, grátis).** Pra receber os lembretes no celular mesmo com o Kairos fechado nele: instale o app **ntfy** (Play Store ou F-Droid), toque em **+** e assine um tópico com um nome difícil de adivinhar (ex.: `kairos-ricardo-8f3k2q`). Ponha o mesmo nome em `KAIROS_NTFY` no `.env` e reinicie. Quem souber o nome do tópico consegue ler os avisos, por isso o nome difícil.
 
@@ -179,6 +188,10 @@ Isso cria o ícone do **Kairos** na Área de Trabalho e no Menu Iniciar. Clicou,
 - **Tirar os atalhos**: `npm run atalho:remover`.
 - Se algo der errado sem o terminal, o que ele escreveria fica em `%APPDATA%\kairos\kairos.log`.
 
+### Atualizações
+
+O Kairos confere o GitHub a cada 30 min (com o login do git deste PC, o mesmo do `git pull`). Quando tem versão nova, aparece uma notificação do Windows e uma faixa no topo da janela com o que mudou. **Atualizar agora** faz o `git pull`, instala dependências se precisar e reabre o Kairos (a janela recarrega sozinha). Depois de atualizar, a faixa ✨ mostra as novidades. Se algum arquivo do Kairos foi mexido à mão na pasta, ele não atualiza sozinho e avisa para usar o `git pull` no terminal.
+
 ## Rodar no celular Android (Termux)
 
 1. Instale o **Termux** pelo F-Droid (a versão da Play Store está desatualizada).
@@ -209,6 +222,10 @@ você digita ──► agent.ts ──► Groq (conversa + lista de ferramentas)
 | `src/server.ts` | Interface: servidor local que liga a página ao agente |
 | `src/web/` | A página (HTML, CSS, a esfera e o globo em JavaScript) |
 | `src/geo.ts` | Dados ao vivo do globo (USGS, ISS, NASA, aviões) |
+| `src/earth.ts` | Queimadas, raios, nuvens, vento (GRIB2 do GFS) e rotas |
+| `src/watchers.ts` | "Me avisa quando…" (consulta em silêncio + juiz) |
+| `src/boleto.ts`, `src/bills.ts` | Leitura e conferência de boleto; contas a pagar |
+| `src/updates.ts` | Aviso de atualização e atualizar com um clique |
 | `src/lgtv.ts`, `src/ws.ts` | TV LG (protocolo SSAP) e o cliente WebSocket sem pacotes |
 | `src/tvapp.ts` | App do Kairos na TV LG: monta o `.ipk` e instala pelo Modo Desenvolvedor |
 | `src/space.ts` | Satélites, furacões, foguetes, cabos e busca de lugar (guardados em `%APPDATA%\kairos\cache`) |

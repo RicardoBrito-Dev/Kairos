@@ -32,6 +32,15 @@ Ideias combinadas para depois. Marcar `[x]` ao terminar.
 - [ ] Mais fontes de câmeras: estradas (concessionárias), outras cidades, lives fixas do YouTube por cidade
 - [ ] Dia a dia: música (Ableton), vendas da Xeque Mate, cortes do canal
 
+## Trazidos do horizonte (v0.27.0)
+
+- [x] Globo: queimadas, raios, nuvens, vento animado e rotas de A até B
+- [x] "Me avisa quando…"
+- [x] Contas a pagar (boleto por foto, PDF ou linha digitável)
+- [x] Aviso de atualização com um clique
+- [ ] Celular como webcam do Kairos (mais pra frente)
+- [ ] Do horizonte, ainda não trazidos: navios ao vivo (AISStream, chave grátis), imagem de satélite recente (NASA GIBS), relevo 3D de perto, gravar lives (yt-dlp), galeria de prints, ditado e voz
+
 ## App do Kairos para a TV LG (webOS)
 
 - [x] Versão do Kairos como app na TV (v0.26.0): `.ipk` montado pelo próprio Kairos e instalado pelo Modo Desenvolvedor, abrindo o Kairos do PC já conectado.

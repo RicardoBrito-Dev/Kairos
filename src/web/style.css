@@ -1025,3 +1025,8 @@ details.route-form summary { cursor: pointer; font-size: 12px; font-weight: 600;
 .update-bar .txt small { display: block; color: var(--muted); margin-top: 2px; }
 .update-bar ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
 .update-bar button { flex: none; }
+.update-bar[hidden], .bills-read[hidden] { display: none; }
+.bills-add { grid-template-columns: minmax(0, 1fr); }
+.bills-add .bills-file { display: block; box-sizing: border-box; width: 100%; }
+.bills-add .remote-form { margin-top: 0; }
+.bills-add .remote-form button { flex: none; }
