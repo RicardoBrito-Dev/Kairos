@@ -18,6 +18,7 @@ import { addPackage, apiKey as trackKey, listPackages, refreshPackages, removePa
 import { blockInfo, cachedScan, deviceLabel, scanNetwork, setNickname, wakeDevice } from './network.ts'
 import { savedTv } from './lgtv.ts'
 import * as tvApp from './tvapp.ts'
+import * as earth from './earth.ts'
 import { addReminder, briefing, briefingTime, listReminders, parseWhen, removeReminders, setBriefingTime, snooze, startReminders, type Repeat } from './reminders.ts'
 import { cableInfo, cables, launches, satellites, searchPlaces, storms } from './space.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -108,6 +109,9 @@ async function geoRoute(url: URL): Promise<unknown> {
     const lng = Number(url.searchParams.get('lng'))
     return searchPlaces(String(url.searchParams.get('q') ?? ''), Number.isFinite(lat) && Number.isFinite(lng) && url.searchParams.has('lat') ? { lat, lng } : undefined)
   }
+  if (layer === 'queimadas') return earth.fires()
+  if (layer === 'vento') return earth.wind()
+  if (layer === 'rota') return earth.route(String(url.searchParams.get('de') ?? ''), String(url.searchParams.get('para') ?? ''))
   if (layer === 'cidade') {
     const city = process.env.KAIROS_CITY?.trim()
     return city ? geocode(city) : null
@@ -697,6 +701,16 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
       }
     }
     if (req.method === 'GET' && url.pathname === '/api/briefing') return json(res, 200, { text: await briefing() })
+    // Raios e nuvens: a imagem da NOAA, passada adiante (a tela lê os pixels).
+    if (req.method === 'GET' && (url.pathname === '/api/geo/raios.png' || url.pathname === '/api/geo/nuvens.png')) {
+      try {
+        const img = url.pathname.endsWith('raios.png') ? await earth.lightningImage() : await earth.cloudsImage()
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Kairos-At': String(img.at) })
+        return void res.end(img.png)
+      } catch (e) {
+        return json(res, 502, { error: (e as Error).message })
+      }
+    }
     if (req.method === 'GET' && url.pathname.startsWith('/api/geo/')) {
       try {
         return json(res, 200, await geoRoute(url))

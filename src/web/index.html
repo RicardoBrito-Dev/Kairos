@@ -125,6 +125,19 @@
             <label><input type="checkbox" data-layer="foguetes" /> <span class="dot rocket"></span> Lançamentos de foguete <em data-count="foguetes"></em></label>
             <label><input type="checkbox" data-layer="cabos" /> <span class="dot cable"></span> Cabos submarinos <em data-count="cabos"></em></label>
             <label><input type="checkbox" data-layer="noite" /> <span class="dot night"></span> Dia e noite <em data-count="noite"></em></label>
+            <label><input type="checkbox" data-layer="queimadas" /> <span class="dot fire"></span> Queimadas <em data-count="queimadas"></em></label>
+            <label><input type="checkbox" data-layer="raios" /> <span class="dot bolt"></span> Raios <em data-count="raios"></em></label>
+            <label><input type="checkbox" data-layer="nuvens" /> <span class="dot cloud"></span> Nuvens <em data-count="nuvens"></em></label>
+            <label><input type="checkbox" data-layer="vento" /> <span class="dot wind"></span> Vento <em data-count="vento"></em></label>
+            <details class="route-form" id="route-box">
+              <summary>🚗 Rota de A até B</summary>
+              <form class="route-body" id="route-form">
+                <input id="route-from" type="text" placeholder="De (vazio = sua cidade)" autocomplete="off" />
+                <input id="route-to" type="text" placeholder="Para (cidade, rua, lugar)" autocomplete="off" />
+                <div><button class="ghost small" type="submit">Traçar</button> <button class="ghost small" type="button" id="route-clear" hidden>Apagar rota</button></div>
+                <small id="route-status"></small>
+              </form>
+            </details>
             <p class="layers-hint" id="planes-hint">Aviões até ~450 km da sua cidade (KAIROS_CITY). Gire o globo e pare sobre outra região para ver os aviões de lá.</p>
             <button class="ghost small" id="planes-here" type="button">✈ Procurar aviões aqui</button>
           </div>

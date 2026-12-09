@@ -4,6 +4,7 @@
 import { country, distanceKm, earthquakes, geocode, iss, nasaEvents, planes } from '../geo.ts'
 import { cables, launches, nextPass, propagate, SAT_GROUPS, satellites, searchPlaces, storms, type SatElements } from '../space.ts'
 import { emitUi, hasUi } from '../ui.ts'
+import { compass, durationText, fires, km, route, wind, windAt } from '../earth.ts'
 import { choice, normalize, text, tool } from './tool.ts'
 
 const hour = (t: number) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -16,11 +17,11 @@ async function place(name: string) {
 
 export const globo = tool(
   'globo',
-  'Mundo ao vivo no globo 3D: terremotos (últimas 24 h), Estação Espacial (ISS), eventos naturais da NASA, aviões perto de uma cidade, satélites em órbita (posição e quando passam sobre a cidade), furacões e ciclones ativos (rota e previsão), lançamentos de foguete (próximos e recentes, com contagem regressiva), cabos submarinos de internet e o dia/noite no mundo. Também gira o globo até qualquer lugar, rua ou país (país mostra território e ficha).',
+  'Mundo ao vivo no globo 3D: terremotos (últimas 24 h), Estação Espacial (ISS), eventos naturais da NASA, aviões perto de uma cidade, satélites em órbita (posição e quando passam sobre a cidade), furacões e ciclones ativos (rota e previsão), lançamentos de foguete (próximos e recentes, com contagem regressiva), cabos submarinos de internet, dia/noite, queimadas (24 h, NASA), raios (15 min), nuvens de satélite, vento e rotas de carro de A até B (distância e tempo). Também gira o globo até qualquer lugar, rua ou país (país mostra território e ficha).',
   {
-    acao: choice('O que mostrar', ['terremotos', 'iss', 'eventos_nasa', 'avioes', 'satelites', 'furacoes', 'foguetes', 'cabos', 'dia_noite', 'lugar']),
+    acao: choice('O que mostrar', ['terremotos', 'iss', 'eventos_nasa', 'avioes', 'satelites', 'furacoes', 'foguetes', 'cabos', 'dia_noite', 'queimadas', 'raios', 'nuvens', 'vento', 'rota', 'lugar']),
     alvo: text(
-      'Opcional. Terremotos: "maior", "ultimo" ou um lugar. Eventos: tipo ou lugar. Aviões e lugar: cidade, endereço ou ponto (vazio = cidade padrão). Satélites: nome (ex.: "Hubble", "Tiangong") ou grupo (starlink, gps, meteorologicos, estacoes). Furacões: nome. Foguetes: empresa ou foguete (SpaceX, Falcon 9). Cabos: nome do cabo ou cidade onde chega.'
+      'Opcional. Terremotos: "maior", "ultimo" ou um lugar. Eventos: tipo ou lugar. Aviões e lugar: cidade, endereço ou ponto (vazio = cidade padrão). Satélites: nome (ex.: "Hubble", "Tiangong") ou grupo (starlink, gps, meteorologicos, estacoes). Furacões: nome. Foguetes: empresa ou foguete (SpaceX, Falcon 9). Cabos: nome do cabo ou cidade onde chega. Queimadas e vento: lugar (vazio = cidade padrão; queimadas também aceita "mundo"). Rota: "origem > destino" (ex.: "Campos > Macaé"); só o destino = sai da cidade padrão.'
     )
   },
   ['acao'],
@@ -211,6 +212,50 @@ export const globo = tool(
     if (acao === 'dia_noite') {
       emitUi({ tab: 'globo', layer: 'noite' })
       return `Mostrando no globo onde é dia e onde é noite agora (a sombra anda sozinha).${shown()}`
+    }
+
+    if (acao === 'queimadas') {
+      const f = await fires()
+      if (!f.cells.length) return 'A NASA não registrou focos de queimada nas últimas 24 h (ou ainda não mandou os dados).'
+      const t = normalize(target)
+      const p = t && !/mundo|planeta/.test(t) ? await place(target) : !t ? await place('') : null
+      if (p) {
+        const near = f.cells.map((c) => [km(c[0], c[1], p.lat, p.lng), c] as const).filter(([d]) => d <= 300).sort((a, b) => a[0] - b[0])
+        emitUi({ tab: 'globo', layer: 'queimadas', focus: { lat: p.lat, lng: p.lng, altitude: 0.9 } })
+        if (!near.length) return `Nenhum foco de queimada num raio de 300 km de ${p.name} nas últimas 24 h (satélites VIIRS da NASA). No mundo: ${f.count.toLocaleString('pt-BR')} focos.${shown()}`
+        const n = near.reduce((a, [, c]) => a + c[2], 0)
+        const [d0, c0] = near[0]
+        return `${n} focos de queimada num raio de 300 km de ${p.name} nas últimas 24 h, em ${near.length} áreas. O mais perto fica a ${Math.round(d0)} km (${c0[2]} foco${c0[2] > 1 ? 's' : ''}, até ${c0[3].toLocaleString('pt-BR')} MW). No mundo: ${f.count.toLocaleString('pt-BR')} focos.${shown()}`
+      }
+      const top = f.cells[0]
+      emitUi({ tab: 'globo', layer: 'queimadas', focus: { lat: top[0], lng: top[1], altitude: 1.6 }, select: 'fire:0' })
+      return `${f.count.toLocaleString('pt-BR')} focos de queimada no mundo nas últimas 24 h (satélites VIIRS da NASA), agrupados em ${f.cells.length.toLocaleString('pt-BR')} áreas. A mais forte fica em ${top[0].toFixed(1)}°, ${top[1].toFixed(1)}° (${top[2]} focos, até ${top[3].toLocaleString('pt-BR')} MW).${shown()}`
+    }
+
+    if (acao === 'raios' || acao === 'nuvens') {
+      if (!hasUi()) return acao === 'raios' ? 'Os raios só aparecem no globo (aba Globo), com a janela do Kairos aberta.' : 'As nuvens só aparecem no globo (aba Globo), com a janela do Kairos aberta.'
+      const p = target ? await place(target) : null
+      emitUi({ tab: 'globo', layer: acao, ...(p ? { focus: { lat: p.lat, lng: p.lng, altitude: 1.4 } } : {}) })
+      return acao === 'raios'
+        ? 'Mostrando no globo os raios dos últimos 15 minutos (rede da NOAA; amarelo fraco até magenta forte). A lista ao lado diz a distância do mais perto do centro da tela.'
+        : 'Mostrando as nuvens de satélite no globo (infravermelho, de hora em hora). Elas aparecem de longe; de perto o mapa entra no lugar.'
+    }
+
+    if (acao === 'vento') {
+      const w = await wind()
+      const p = await place(target)
+      if (!p) return 'Não sei de qual lugar. Pergunte ao usuário.'
+      const at = windAt(w, p.lat, p.lng)
+      emitUi({ tab: 'globo', layer: 'vento', focus: { lat: p.lat, lng: p.lng, altitude: 1.4 } })
+      return `Vento perto do chão em ${p.name}: ${Math.round(at.kmh)} km/h, vindo do ${compass(at.from)} (modelo GFS da NOAA, rodada de ${w.run}; é uma média de área, não a rajada).${shown()}`
+    }
+
+    if (acao === 'rota') {
+      const [a, b] = target.includes('>') ? target.split('>').map((x) => x.trim()) : ['', target]
+      if (!b) return 'Faltou o destino. Pergunte ao usuário para onde.'
+      const r = await route(a, b)
+      emitUi({ tab: 'globo', route: { de: a, para: b } })
+      return `De ${r.from.name} até ${r.to.name}: ${r.km.toLocaleString('pt-BR')} km de carro, cerca de ${durationText(r.min)} sem trânsito (OSRM/OpenStreetMap).${hasUi() ? ' A rota está no globo, com o link pro Google Maps (que mostra o trânsito).' : ''}`
     }
 
     if (acao === 'lugar') {

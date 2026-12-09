@@ -29,7 +29,7 @@ const memo = new Map<string, { at: number; value: unknown }>()
 const inflight = new Map<string, Promise<unknown>>()
 
 /** Guarda em memória e em disco. Se baixar de novo falhar, devolve o último que deu certo. */
-async function diskCached<T>(name: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+export async function diskCached<T>(name: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
   let hit = memo.get(name) as { at: number; value: T } | undefined
   const path = join(dataDir(), 'cache', `${name}.json`)
   if (!hit && existsSync(path)) {

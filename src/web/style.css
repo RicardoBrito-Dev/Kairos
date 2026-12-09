@@ -610,7 +610,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   font-size: 13px;
 }
 .globe-panel h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
-.layers { left: 16px; width: 230px; }
+.layers { left: 16px; width: 230px; max-height: calc(100% - 120px); overflow-y: auto; }
 .layers label { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
 .layers input { accent-color: var(--accent); }
 .layers em { margin-left: auto; font-style: normal; color: var(--muted); font-size: 11px; }
@@ -625,6 +625,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dot.rocket { background: #ffb347; box-shadow: 0 0 8px #ffb347; }
 .dot.cable { background: linear-gradient(90deg, #38e1ff, #b46bff); }
 .dot.night { background: linear-gradient(90deg, #ffd36e 50%, #1b2440 50%); }
+.dot.fire { background: radial-gradient(circle, #ffcf5a, #ff3b2f); }
+.dot.bolt { background: radial-gradient(circle, #fff7b0, #ff2fd0); }
+.dot.cloud { background: #e8eef7; }
+.dot.wind { background: linear-gradient(90deg, #7ad7ff, #a6f5c0, #ffe066, #ff8a5c); }
+.route-form { display: grid; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+details.route-form summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--muted, #7f93ab); }
+.route-form form, .route-form .route-body { display: grid; gap: 6px; margin-top: 6px; }
+.route-form input { width: 100%; box-sizing: border-box; background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 12px; }
+.route-form small { color: var(--muted, #7f93ab); }
+#info-list li.note { cursor: default; display: block; }
+#info-list li.note small { display: block; margin-top: 4px; }
 .sat-group { width: 100%; margin: 2px 0 6px 26px; width: calc(100% - 26px); background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 12px; }
 .globe-search { position: relative; margin-bottom: 8px; }
 .globe-search input { width: 100%; box-sizing: border-box; background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px; }

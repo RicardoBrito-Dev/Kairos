@@ -21,7 +21,7 @@
   const when = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
   const state = {
-    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false, webcams: false, radios: false, satelites: false, furacoes: false, foguetes: false, cabos: false, noite: false },
+    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false, webcams: false, radios: false, satelites: false, furacoes: false, foguetes: false, cabos: false, noite: false, queimadas: false, raios: false, nuvens: false, vento: false },
     /** Satélites: grupo escolhido e órbitas ([nome, NORAD, época, …], ver orbit.js). */
     satGroup: 'visual',
     sats: [],
@@ -60,6 +60,24 @@
     planesInfo: null,
     marker: null,
     selected: null,
+    /** Queimadas: { at, count, cells: [lat, lng, focos, potência MW, minuto] } */
+    fires: null,
+    firesError: '',
+    /** Raios dos últimos 15 min: [lat, lng, nível 1–4] */
+    lightning: [],
+    lightningAt: 0,
+    lightningError: '',
+    /** Nuvens: textura branca com transparência (canvas) e quando a NOAA mandou. */
+    clouds: null,
+    cloudsAt: 0,
+    cloudsError: '',
+    /** Vento (GFS): grade e as linhas de corrente já calculadas. */
+    wind: null,
+    windLines: [],
+    windError: '',
+    /** Rota de A até B. */
+    route: null,
+    routeError: '',
     /** Última camada ligada: é ela que aparece na lista da direita. */
     focusLayer: 'terremotos'
   }
@@ -131,8 +149,8 @@
       // Aviões do mundo todo como pontinhos (milhares: tudo num desenho só, para ficar leve).
       .pointLat('lat')
       .pointLng('lng')
-      .pointAltitude(0.004)
-      .pointRadius(0.055)
+      .pointAltitude((d) => d.alt ?? 0.004)
+      .pointRadius((d) => d.r ?? 0.055)
       .pointColor((d) => d.color)
       .pointResolution(4)
       .pointsMerge(true)
@@ -273,7 +291,7 @@
     if (style === 'auto') style = alt < (currentStyle === 'escuro' ? 1.5 : 1.3) ? 'escuro' : 'noite'
     const tiles = TILES[style]
     const canTile = typeof world.globeTileEngineUrl === 'function'
-    const key = `${style}|${state.layers.noite}`
+    const key = `${style}|${state.layers.noite}|${state.layers.nuvens && state.cloudsAt}`
     if (key === lastStyleKey) return
     lastStyleKey = key
     currentStyle = style
@@ -287,7 +305,8 @@
       if (canTile) world.globeTileEngineUrl(null)
       // Com dia e noite, a foto de dia (a sombra mostra onde é noite); sem, as luzes das cidades.
       const texture = IMG + (state.layers.noite || style === 'satelite' ? 'earth-blue-marble.jpg' : 'earth-night.jpg')
-      if (world.globeImageUrl() !== texture) world.globeImageUrl(texture)
+      if (state.layers.nuvens && state.clouds) withClouds(texture).then((url) => lastStyleKey === key && world.globeImageUrl(url))
+      else if (world.globeImageUrl() !== texture) world.globeImageUrl(texture)
       $('globe-credit').textContent = tiles && !canTile ? 'Mapa em blocos indisponível nesta versão do globo.' : ''
     }
   }
@@ -492,6 +511,41 @@
         } catch (e) {
           state.cablesError = e.message
         }
+      if (layer === 'queimadas')
+        try {
+          state.fires = await api('/api/geo/queimadas')
+          state.firesError = ''
+          dotsKey = ''
+        } catch (e) {
+          state.firesError = e.message
+        }
+      if (layer === 'raios')
+        try {
+          state.lightning = lightningCells(await imagePixels('/api/geo/raios.png'))
+          state.lightningAt = Date.now()
+          state.lightningError = ''
+          dotsKey = ''
+        } catch (e) {
+          state.lightningError = e.message
+        }
+      if (layer === 'nuvens')
+        try {
+          const px = await imagePixels('/api/geo/nuvens.png')
+          state.clouds = cloudsTexture(px)
+          state.cloudsAt = px.at
+          state.cloudsError = ''
+        } catch (e) {
+          state.cloudsError = e.message
+        }
+      if (layer === 'vento')
+        try {
+          const w = await api('/api/geo/vento')
+          if (w.at !== state.wind?.at) state.windLines = streamlines(w)
+          state.wind = w
+          state.windError = ''
+        } catch (e) {
+          state.windError = e.message
+        }
       if (layer === 'webcams') {
         // De perto: as câmeras em volta do centro da tela; de longe: as mais vistas do mundo.
         const pov = world?.pointOfView()
@@ -546,7 +600,229 @@
   setInterval(() => active && state.zoomLevel >= 1 && moveTick(), 3000)
 
   // Cada camada se atualiza no seu ritmo, só com a aba aberta.
-  const RATES = { terremotos: 120_000, iss: 5_000, eventos_nasa: 900_000, avioes: 15_000, furacoes: 1_800_000, foguetes: 3_600_000 }
+  const RATES = { terremotos: 120_000, iss: 5_000, eventos_nasa: 900_000, avioes: 15_000, furacoes: 1_800_000, foguetes: 3_600_000, queimadas: 1_800_000, raios: 300_000, nuvens: 3_600_000, vento: 10_800_000 }
+
+  // -------------------------------------------------------------------------
+  // Queimadas, raios, nuvens, vento e rotas (dados prontos no servidor; as imagens da NOAA
+  // viram pontos e textura aqui mesmo)
+  // -------------------------------------------------------------------------
+
+  const hm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const fireColor = (mw) => (mw >= 50 ? '#ff3b2f' : mw >= 10 ? '#ff8a2a' : '#ffcf5a')
+  const BOLT_COLORS = ['', '#fff7b0', '#ffd400', '#ff7a00', '#ff2fd0']
+
+  /** Baixa uma imagem do servidor do Kairos e devolve os pixels (RGBA) e quando a NOAA mandou. */
+  async function imagePixels(path) {
+    const r = await window.KairosApi(path)
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? `erro ${r.status}`)
+    const at = Number(r.headers.get('X-Kairos-At')) || Date.now()
+    const bmp = await createImageBitmap(await r.blob())
+    const c = document.createElement('canvas')
+    c.width = bmp.width
+    c.height = bmp.height
+    const ctx = c.getContext('2d', { willReadFrequently: true })
+    ctx.drawImage(bmp, 0, 0)
+    return { w: c.width, h: c.height, data: ctx.getImageData(0, 0, c.width, c.height).data, at }
+  }
+
+  /** Legenda da NOAA (cor → nível 1 a 4): cada pixel colorido é uma área de ~8 km com raios. */
+  const BOLT_LEGEND = [[255, 255, 204, 1], [255, 236, 120, 1], [255, 255, 0, 2], [255, 214, 0, 2], [255, 164, 0, 2], [255, 120, 0, 3], [255, 69, 0, 3], [255, 0, 0, 4], [188, 0, 37, 4], [204, 0, 102, 4], [255, 0, 255, 4]]
+  function lightningCells({ w, h, data }) {
+    const cells = []
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4
+        if (data[i + 3] < 40) continue
+        let best = 0
+        let bestD = Infinity
+        for (let k = 0; k < BOLT_LEGEND.length; k++) {
+          const [lr, lg, lb] = BOLT_LEGEND[k]
+          const dd = (data[i] - lr) ** 2 + (data[i + 1] - lg) ** 2 + (data[i + 2] - lb) ** 2
+          if (dd < bestD) {
+            bestD = dd
+            best = k
+          }
+        }
+        if (bestD > 3000) continue
+        cells.push([Math.round((90 - ((y + 0.5) * 180) / h) * 100) / 100, Math.round((-180 + ((x + 0.5) * 360) / w) * 100) / 100, BOLT_LEGEND[best][3]])
+      }
+    return cells
+  }
+
+  /**
+   * Infravermelho → nuvem branca com transparência. Quanto mais frio o topo, mais claro na imagem:
+   * chão e mar ficam transparentes, nuvem alta fica branca. Sem os blocos "sem dado" (branco puro)
+   * e esmaecendo perto dos polos (fora da cobertura dos satélites).
+   */
+  function cloudsTexture({ w, h, data }) {
+    const empty = new Uint8Array(w * h)
+    for (let i = 0; i < w * h; i++) if (data[i * 4] >= 248 && data[i * 4 + 3] >= 128) empty[i] = 1
+    const near = new Uint8Array(w * h)
+    const M = 4
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        if (!empty[y * w + x]) continue
+        for (let dy = -M; dy <= M; dy++) {
+          const yy = y + dy
+          if (yy < 0 || yy >= h) continue
+          for (let dx = -M; dx <= M; dx++) near[yy * w + ((x + dx + w) % w)] = 1
+        }
+      }
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    const ctx = c.getContext('2d')
+    const out = ctx.createImageData(w, h)
+    for (let i = 0; i < w * h; i++) {
+      const o = i * 4
+      const lat = Math.abs(90 - ((Math.floor(i / w) + 0.5) * 180) / h)
+      const fade = Math.min(1, Math.max(0, (68 - lat) / 10))
+      const lo = 118 + 34 * Math.min(1, Math.max(0, (lat - 35) / 25))
+      const t = Math.min(1, Math.max(0, (data[o] - lo) / (208 - lo)))
+      out.data[o] = out.data[o + 1] = out.data[o + 2] = 255
+      out.data[o + 3] = data[o + 3] < 128 || near[i] ? 0 : Math.round(t * t * (3 - 2 * t) * 255 * fade)
+    }
+    ctx.putImageData(out, 0, 0)
+    return c
+  }
+
+  const cloudTextures = new Map()
+  /** A foto do globo com as nuvens por cima (fica guardada até a próxima imagem da NOAA). */
+  function withClouds(base) {
+    const key = `${base}|${state.cloudsAt}`
+    if (!cloudTextures.has(key))
+      cloudTextures.set(
+        key,
+        new Promise((resolve) => {
+          const img = new Image()
+          img.crossOrigin = 'anonymous'
+          img.onload = () => {
+            const c = document.createElement('canvas')
+            c.width = 4096
+            c.height = 2048
+            const ctx = c.getContext('2d')
+            ctx.drawImage(img, 0, 0, c.width, c.height)
+            // De noite (luzes das cidades) a nuvem fica mais discreta.
+            ctx.globalAlpha = base.includes('night') ? 0.55 : 0.9
+            ctx.drawImage(state.clouds, 0, 0, c.width, c.height)
+            resolve(c.toDataURL('image/jpeg', 0.88))
+          }
+          img.onerror = () => resolve(base)
+          img.src = base
+        })
+      )
+    return cloudTextures.get(key)
+  }
+
+  /** Vento num ponto (bilinear): km/h e de onde vem (0 = norte). */
+  function windAt(wd, lat, lng) {
+    const x = ((lng % 360) + 360) % 360
+    const y = Math.min(180, Math.max(0, 90 - lat))
+    const x0 = Math.floor(x) % 360
+    const y0 = Math.min(179, Math.floor(y))
+    const fx = x - Math.floor(x)
+    const fy = y - y0
+    const at = (a, xx, yy) => a[yy * 360 + (xx % 360)] / 10
+    const lerp = (a) => (at(a, x0, y0) * (1 - fx) + at(a, x0 + 1, y0) * fx) * (1 - fy) + (at(a, x0, y0 + 1) * (1 - fx) + at(a, x0 + 1, y0 + 1) * fx) * fy
+    const u = lerp(wd.u)
+    const v = lerp(wd.v)
+    return { u, v, kmh: Math.hypot(u, v) * 3.6, from: ((Math.atan2(-u, -v) * 180) / Math.PI + 360) % 360 }
+  }
+  const compass = (deg) => ['norte', 'nordeste', 'leste', 'sudeste', 'sul', 'sudoeste', 'oeste', 'noroeste'][Math.round(deg / 45) % 8]
+  const windColor = (kmh) => (kmh >= 50 ? '255,138,92' : kmh >= 30 ? '255,224,102' : kmh >= 15 ? '166,245,192' : '122,215,255')
+
+  /**
+   * Linhas de corrente: de pontos espalhados pelo mundo, segue o vento alguns passos. Cada linha
+   * vira um traço que corre no sentido do vento (mais rápido onde venta mais).
+   */
+  function streamlines(wd) {
+    const lines = []
+    let seed = 7
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    for (let n = 0; n < 1400 && lines.length < 700; n++) {
+      // Sorteio por área (mais pontos perto do equador, onde o globo é maior).
+      let lat = Math.asin(rand() * 2 - 1) * (180 / Math.PI) * 0.92
+      let lng = rand() * 360 - 180
+      const start = windAt(wd, lat, lng)
+      if (start.kmh < 6) continue
+      const pts = [{ lat, lng, alt: 0.008 }]
+      let sum = 0
+      for (let k = 0; k < 18; k++) {
+        const w = windAt(wd, lat, lng)
+        const sp = Math.hypot(w.u, w.v)
+        if (sp < 0.5) break
+        sum += w.kmh
+        // Passo de ~0,8° na direção do vento.
+        lat += (w.v / sp) * 0.8
+        lng += ((w.u / sp) * 0.8) / Math.max(0.2, Math.cos((lat * Math.PI) / 180))
+        if (Math.abs(lat) > 85) break
+        lng = ((lng + 540) % 360) - 180
+        // Não deixa a linha "pular" a emenda de 180°.
+        if (Math.abs(lng - pts[pts.length - 1].lng) > 90) break
+        pts.push({ lat, lng, alt: 0.008 })
+      }
+      if (pts.length < 6) continue
+      const kmh = sum / (pts.length - 1)
+      const rgb = windColor(kmh)
+      lines.push({ points: pts, color: [`rgba(${rgb},0)`, `rgba(${rgb},0.9)`], dash: 0.35, gap: 0.65, animate: Math.round(Math.max(1500, 9000 - kmh * 120)), tip: `${Math.round(kmh)} km/h` })
+    }
+    return lines
+  }
+
+  /** Rota de A até B pelas ruas (de carro). */
+  async function showRoute(de, para) {
+    $('route-status').textContent = 'Calculando a rota…'
+    try {
+      state.route = await api(`/api/geo/rota?de=${encodeURIComponent(de)}&para=${encodeURIComponent(para)}`)
+      state.routeError = ''
+      state.focusLayer = 'rota'
+      $('route-status').textContent = ''
+      $('route-clear').hidden = false
+      flyToRoute()
+    } catch (e) {
+      state.route = null
+      state.routeError = e.message
+      $('route-status').textContent = `Não deu: ${e.message}`
+    }
+    render()
+    if (state.route) select('route', false)
+  }
+
+  function flyToRoute() {
+    if (!world || !state.route) return
+    const { from, to, km } = state.route
+    world.controls().autoRotate = false
+    world.pointOfView({ lat: (from.lat + to.lat) / 2, lng: (from.lng + to.lng) / 2, altitude: Math.min(2.2, Math.max(0.08, (km / 6371) * 2.4)) }, 1500)
+    afterFly(1500)
+  }
+
+  const durationText = (min) => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}` : `${min} min`)
+  function routeHtml(r) {
+    const gmaps = `https://www.google.com/maps/dir/?api=1&origin=${r.from.lat},${r.from.lng}&destination=${r.to.lat},${r.to.lng}&travelmode=driving`
+    return `<strong>🚗 ${esc(r.from.name.split(',')[0])} → ${esc(r.to.name.split(',')[0])}</strong><p><b>${r.km.toLocaleString('pt-BR')} km</b> · cerca de <b>${durationText(r.min)}</b> de carro (sem trânsito)</p><p>De: ${esc(r.from.name)}</p><p>Até: ${esc(r.to.name)}</p><a href="${gmaps}" target="_blank" rel="noopener">Abrir no Google Maps (com trânsito)</a><p><small>Rota: OSRM (OpenStreetMap).</small></p>`
+  }
+
+  function renderRouteList(list) {
+    $('info-title').textContent = 'Rota'
+    list.innerHTML = `<li class="note"><span>${esc(state.route.from.name.split(',')[0])} → ${esc(state.route.to.name.split(',')[0])}: ${state.route.km.toLocaleString('pt-BR')} km, ${durationText(state.route.min)}</span></li>`
+    list.firstChild.onclick = () => {
+      flyToRoute()
+      select('route', false)
+    }
+  }
+
+  $('route-form').onsubmit = (e) => {
+    e.preventDefault()
+    const para = $('route-to').value.trim()
+    if (para) showRoute($('route-from').value.trim(), para)
+  }
+  $('route-clear').onclick = () => {
+    state.route = null
+    $('route-clear').hidden = true
+    $('route-status').textContent = ''
+    if (state.selected === 'route') state.selected = null
+    render()
+  }
 
   // -------------------------------------------------------------------------
   // Satélites e dia/noite (conta feita aqui mesmo, em orbit.js)
@@ -768,6 +1044,10 @@
         list.push({ key: `launch:${l.id}`, kind: 'rocket', lat: l.lat, lng: l.lng, alt: 0.006, past, tip: `🚀 ${l.rocket} · ${l.mission || l.name} · ${past ? l.status : countdown(l.when)}` })
     }
     if (state.marker) list.push({ key: 'place', kind: 'place', ...state.marker, alt: 0.01 })
+    if (state.route) {
+      list.push({ key: 'route:a', kind: 'place', lat: state.route.from.lat, lng: state.route.from.lng, name: `A · ${state.route.from.name.split(',')[0]}`, alt: 0.01 })
+      list.push({ key: 'route:b', kind: 'place', lat: state.route.to.lat, lng: state.route.to.lng, name: `B · ${state.route.to.name.split(',')[0]}`, alt: 0.01 })
+    }
     for (const l of state.adminLabels ?? []) list.push(l)
     return list
   }
@@ -794,6 +1074,13 @@
         if (done.length > 1) list.push({ key: `storm:${st.id}`, points: pts(done), color: STORM_COLORS[st.alert] ?? '#6fa8ff', stroke: 0.5, tip: `${st.name}: caminho percorrido` })
         if (ahead.length > 1) list.push({ key: `storm:${st.id}`, points: pts(ahead), color: '#ffffff', stroke: 0.35, dash: 0.03, gap: 0.02, animate: 8000, tip: `${st.name}: previsão` })
       }
+    if (state.layers.vento) for (const l of state.windLines) list.push(l)
+    if (state.route) {
+      const pts = []
+      for (let i = 0; i < state.route.line.length; i += 2) pts.push({ lng: state.route.line[i], lat: state.route.line[i + 1], alt: 0.0025 })
+      list.push({ key: 'route', points: pts, color: '#38e1ff', stroke: 0.45, tip: `${state.route.from.name} → ${state.route.to.name}` })
+      list.push({ key: 'route', points: pts, color: ['rgba(255,255,255,0)', '#ffffff'], stroke: 0.5, dash: 0.04, gap: 0.12, animate: 6000 })
+    }
     if (state.layers.satelites && state.selected?.startsWith('sat:')) {
       const s = state.sats.find((x) => `sat:${x[1]}` === state.selected)
       if (s) list.push({ points: ORBIT.orbitPath(s).map((p) => ({ ...p, alt: Math.min(p.alt, 0.8) })), color: ['rgba(56,225,255,0.9)', 'rgba(56,225,255,0.1)'], dash: 0.03, gap: 0.01, animate: 20000 })
@@ -858,13 +1145,17 @@
     const show = state.layers.avioes && state.zoomLevel < 2
     const radios = state.layers.radios && state.zoomLevel < 2
     const sats = state.layers.satelites && bigGroup()
-    const key = `${show}-${radios}-${sats}-${state.zoomLevel}-${state.world?.at}-${state.planes.length}-${state.radios.length}`
+    const fires = state.layers.queimadas && state.fires
+    const bolts = state.layers.raios
+    const key = `${show}-${radios}-${sats}-${state.zoomLevel}-${state.world?.at}-${state.planes.length}-${state.radios.length}-${fires && state.fires.at}-${bolts && state.lightningAt}`
     if (!force && key === dotsKey && Date.now() - dotsAt < 30_000) return
     dotsKey = key
     dotsAt = Date.now()
     const dots = show ? [...allPlanes().values()].map((p) => ({ lat: p.lat, lng: p.lng, color: planeColor(p) })) : []
     if (radios) for (const r of state.radios) dots.push({ lat: r[2], lng: r[3], color: '#ff78c8' })
     if (sats) for (const p of state.satPos.values()) dots.push({ lat: p.lat, lng: p.lng, color: '#b9f3ff' })
+    if (fires) for (const c of state.fires.cells) dots.push({ lat: c[0], lng: c[1], color: fireColor(c[3]), r: Math.min(0.22, 0.05 + Math.sqrt(c[2]) * 0.02), alt: 0.003 })
+    if (bolts) for (const c of state.lightning) dots.push({ lat: c[0], lng: c[1], color: BOLT_COLORS[c[2]], r: 0.06 + c[2] * 0.015, alt: 0.006 })
     world.pointsData(dots)
   }
 
@@ -902,6 +1193,10 @@
     setCount('furacoes', state.storms.length)
     setCount('foguetes', state.launches.next.length ? `${state.launches.next.length} próximos` : 0)
     setCount('cabos', state.cables.length)
+    setCount('queimadas', state.layers.queimadas && state.fires ? `${state.fires.count.toLocaleString('pt-BR')} focos` : 0)
+    setCount('raios', state.layers.raios && state.lightningAt ? state.lightning.length.toLocaleString('pt-BR') : 0)
+    setCount('nuvens', state.layers.nuvens && state.cloudsAt ? hm(state.cloudsAt) : 0)
+    setCount('vento', state.layers.vento && state.wind ? state.wind.run : 0)
     if (state.layers.noite) {
       const sun = ORBIT.subsolar()
       setCount('noite', `☀ ${sun.lat.toFixed(0)}°, ${sun.lng.toFixed(0)}°`)
@@ -936,7 +1231,8 @@
   function renderList() {
     const list = $('info-list')
     list.innerHTML = ''
-    const order = ['satelites', 'furacoes', 'foguetes', 'cabos', 'radios', 'webcams', 'avioes', 'eventos_nasa', 'terremotos']
+    if (state.route && (state.focusLayer === 'rota' || !Object.entries(state.layers).some(([l, on]) => on && l === state.focusLayer))) return renderRouteList(list)
+    const order = ['queimadas', 'raios', 'vento', 'nuvens', 'satelites', 'furacoes', 'foguetes', 'cabos', 'radios', 'webcams', 'avioes', 'eventos_nasa', 'terremotos']
     const shown = state.layers[state.focusLayer] && !['iss', 'noite'].includes(state.focusLayer) ? state.focusLayer : order.find((l) => state.layers[l])
     const add = (key, badge, title, sub) => {
       const li = document.createElement('li')
@@ -944,7 +1240,39 @@
       li.onclick = () => select(key, true)
       list.append(li)
     }
-    if (shown === 'satelites') {
+    if (shown === 'queimadas') {
+      const f = state.fires
+      $('info-title').textContent = f ? `Queimadas · ${f.count.toLocaleString('pt-BR')} focos em 24 h` : 'Queimadas'
+      if (!f) list.innerHTML = `<li><span>${esc(state.firesError || 'Baixando os focos da NASA (pode levar um minuto)…')}</span></li>`
+      else {
+        const c = viewCenter()
+        const near = state.zoomLevel >= 1
+        const items = (near ? f.cells.map((x, i) => [distKm(c, { lat: x[0], lng: x[1] }), x, i]).sort((a, b) => a[0] - b[0]) : f.cells.map((x, i) => [null, x, i])).slice(0, 40)
+        for (const [d, x, i] of items) add(`fire:${i}`, d == null ? '🔥' : `${Math.round(d)}km`, `${x[2]} foco${x[2] > 1 ? 's' : ''} · até ${Math.round(x[3]).toLocaleString('pt-BR')} MW`, `${x[0].toFixed(2)}°, ${x[1].toFixed(2)}° · ${hm(x[4] * 60_000)}`)
+        list.insertAdjacentHTML('afterbegin', `<li class="note"><small>${near ? 'Mais perto do centro da tela.' : 'As mais fortes do mundo. Aproxime para ver as de perto.'} Satélites VIIRS (NASA FIRMS).</small></li>`)
+      }
+    } else if (shown === 'raios') {
+      $('info-title').textContent = 'Raios · últimos 15 min'
+      const c = viewCenter()
+      const near = state.lightning.map((x) => [distKm(c, { lat: x[0], lng: x[1] }), x]).sort((a, b) => a[0] - b[0])
+      if (!state.lightningAt) list.innerHTML = `<li><span>${esc(state.lightningError || 'Baixando os raios da NOAA…')}</span></li>`
+      else {
+        list.innerHTML = `<li class="note"><small>${state.lightning.length.toLocaleString('pt-BR')} áreas com raios no mundo (rede em solo da NOAA, melhor cobertura nas Américas). Atualiza a cada 5 min.</small></li>`
+        if (near[0]) list.insertAdjacentHTML('beforeend', `<li class="note"><span>O mais perto do centro da tela está a ${Math.round(near[0][0])} km.</span></li>`)
+        for (const [d, x] of near.slice(0, 20)) add(`bolt:${x[0]},${x[1]}`, `${Math.round(d)}km`, ['', 'Fraco', 'Moderado', 'Forte', 'Tempestade elétrica'][x[2]], `${x[0].toFixed(2)}°, ${x[1].toFixed(2)}°`)
+      }
+    } else if (shown === 'vento') {
+      $('info-title').textContent = 'Vento perto do chão (10 m)'
+      if (!state.wind) list.innerHTML = `<li><span>${esc(state.windError || 'Baixando o modelo GFS da NOAA…')}</span></li>`
+      else {
+        const c = viewCenter()
+        const w = windAt(state.wind, c.lat, c.lng)
+        list.innerHTML = `<li class="note"><span>Centro da tela: <b>${Math.round(w.kmh)} km/h</b>, vindo do ${compass(w.from)}.</span><small>Modelo GFS (NOAA), rodada de ${esc(state.wind.run)}. Cores: azul fraco, verde, amarelo e laranja forte.</small></li>`
+      }
+    } else if (shown === 'nuvens') {
+      $('info-title').textContent = 'Nuvens (satélite, infravermelho)'
+      list.innerHTML = `<li class="note"><span>${state.cloudsAt ? `Imagem de ${hm(state.cloudsAt)}, atualiza de hora em hora.` : esc(state.cloudsError || 'Baixando as nuvens da NOAA…')}</span><small>Aparece no globo de longe (no mapa de perto, some). Funciona de dia e de noite.</small></li>`
+    } else if (shown === 'satelites') {
       $('info-title').textContent = `Satélites · ${state.satsLabel || 'carregando'}`
       const c = viewCenter()
       const near = state.sats
@@ -1040,6 +1368,16 @@
       const mid = line[Math.floor(line.length / 2)] ?? [0, 0]
       return { kind: 'cable', lat: mid[0], lng: mid[1], data: { id: cb[0], name: cb[1], color: cb[2], ...(state.cableInfo[cb[0]] ?? {}) } }
     }
+    if (key.startsWith('fire:')) {
+      const c = state.fires?.cells[Number(key.slice(5))]
+      return c && { kind: 'fire', lat: c[0], lng: c[1], data: c }
+    }
+    if (key.startsWith('bolt:')) {
+      const [lat, lng] = key.slice(5).split(',').map(Number)
+      const c = state.lightning.find((x) => x[0] === lat && x[1] === lng)
+      return c && { kind: 'bolt', lat, lng, data: c }
+    }
+    if (key.startsWith('route')) return state.route && { kind: 'route', lat: (state.route.from.lat + state.route.to.lat) / 2, lng: (state.route.from.lng + state.route.to.lng) / 2, data: state.route }
     const [kind, id] = key.split(':')
     if (kind === 'plane') {
       const p = allPlanes().get(id)
@@ -1057,6 +1395,12 @@
     const d = item.data
     if (item.kind === 'quake')
       box.innerHTML = `<strong>Magnitude ${d.mag}</strong><p>${esc(d.place)}</p><p>${when(d.time)} · ${d.depth} km de profundidade</p>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">Ver no USGS</a>` : ''}`
+    else if (item.kind === 'fire')
+      box.innerHTML = `<strong>🔥 ${d[2]} foco${d[2] > 1 ? 's' : ''} de fogo</strong><p>Área de ~11 km · potência máxima ${d[3].toLocaleString('pt-BR')} MW</p><p>Última detecção: ${when(d[4] * 60_000)}</p>${state.wind ? `<p>Vento: ${Math.round(windAt(state.wind, d[0], d[1]).kmh)} km/h do ${compass(windAt(state.wind, d[0], d[1]).from)}</p>` : ''}<p>${d[0].toFixed(3)}°, ${d[1].toFixed(3)}°</p><a href="https://firms.modaps.eosdis.nasa.gov/map/#d:24hrs;@${d[1].toFixed(3)},${d[0].toFixed(3)},10.0z" target="_blank" rel="noopener">Ver no mapa da NASA</a>`
+    else if (item.kind === 'bolt')
+      box.innerHTML = `<strong>⚡ ${['', 'Raios fracos', 'Raios moderados', 'Raios fortes', 'Tempestade elétrica forte'][d[2]]}</strong><p>Nos últimos 15 min, numa área de ~8 km.</p><p>${d[0].toFixed(2)}°, ${d[1].toFixed(2)}°</p>`
+    else if (item.kind === 'route')
+      box.innerHTML = routeHtml(d)
     else if (item.kind === 'iss')
       box.innerHTML = `<strong>Estação Espacial (ISS)</strong><p>${d.altitudeKm} km de altura · ${d.speedKmh.toLocaleString('pt-BR')} km/h</p><p>Lat ${d.lat.toFixed(2)}, Lon ${d.lng.toFixed(2)} · ${esc(d.visibility)}</p>`
     else if (item.kind === 'eonet')
@@ -1335,6 +1679,12 @@
         await countriesReady
         render()
         selectCountry(event.country, false)
+      }
+      if (event.route) {
+        $('route-from').value = event.route.de ?? ''
+        $('route-to').value = event.route.para ?? ''
+        $('route-box').open = true
+        await showRoute(event.route.de ?? '', event.route.para ?? '')
       }
       if (event.focus && world) {
         world.controls().autoRotate = false
