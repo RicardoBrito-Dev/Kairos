@@ -27,12 +27,14 @@ import { xequeMate } from './xm.ts'
 import { conteudo } from './conteudo.ts'
 import { agenda, lerTela } from './visao.ts'
 import { avisos } from './avisos.ts'
+import { contas } from './contas.ts'
 
 export const TOOLS: Tool[] = [
   dataEHora,
   previsaoDoTempo,
   lembretes,
   avisos,
+  contas,
   agenda,
   lerTela,
   resumoDoDia,

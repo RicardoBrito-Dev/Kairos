@@ -84,6 +84,44 @@ $stream.Dispose()
   return ps(script, { KAIROS_OCR_FILE: imagePath })
 }
 
+/** PDF: o Windows desenha cada página (até 3) e o OCR lê. Serve para boleto em PDF. */
+export async function windowsPdfOcr(pdfPath: string): Promise<string> {
+  const script = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
+$null = [Windows.Data.Pdf.PdfDocument,Windows.Data.Pdf,ContentType=WindowsRuntime]
+$null = [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]
+$null = [Windows.Graphics.Imaging.BitmapDecoder,Windows.Graphics,ContentType=WindowsRuntime]
+$null = [Windows.Storage.Streams.InMemoryRandomAccessStream,Windows.Storage.Streams,ContentType=WindowsRuntime]
+$methods = [System.WindowsRuntimeSystemExtensions].GetMethods()
+$asTask = ($methods | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
+$asTaskAction = ($methods | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' })[0]
+function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); $t.Wait(-1) | Out-Null; $t.Result }
+function AwaitAction($op) { $t = $asTaskAction.Invoke($null, @($op)); $t.Wait(-1) | Out-Null }
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($env:KAIROS_OCR_FILE)) ([Windows.Storage.StorageFile])
+$doc = Await ([Windows.Data.Pdf.PdfDocument]::LoadFromFileAsync($file)) ([Windows.Data.Pdf.PdfDocument])
+$engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
+$pages = [Math]::Min(3, $doc.PageCount)
+for ($i = 0; $i -lt $pages; $i++) {
+  $page = $doc.GetPage($i)
+  $opts = New-Object Windows.Data.Pdf.PdfPageRenderOptions
+  $w = [Math]::Min(2400, [uint32]($page.Size.Width * 2.5))
+  $opts.DestinationWidth = $w
+  $stream = New-Object Windows.Storage.Streams.InMemoryRandomAccessStream
+  AwaitAction ($page.RenderToStreamAsync($stream, $opts))
+  $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+  $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+  $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+  $result.Lines | ForEach-Object { $_.Text }
+  $stream.Dispose()
+  $page.Dispose()
+}
+`
+  return ps(script, { KAIROS_OCR_FILE: pdfPath })
+}
+
 const PROMPT = (question: string, what: string) =>
   [
     `O usuário pediu, sobre ${what}: "${question || 'o que tem aqui?'}".`,

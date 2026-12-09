@@ -20,6 +20,7 @@ import { savedTv } from './lgtv.ts'
 import * as tvApp from './tvapp.ts'
 import * as earth from './earth.ts'
 import { describeWatcher, listWatchers, startWatchers, stopWatcher } from './watchers.ts'
+import * as bills from './bills.ts'
 import { addReminder, briefing, briefingTime, listReminders, parseWhen, removeReminders, setBriefingTime, snooze, startReminders, type Repeat } from './reminders.ts'
 import { cableInfo, cables, launches, satellites, searchPlaces, storms } from './space.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -719,6 +720,32 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
         return json(res, 502, { error: (e as Error).message })
       }
     }
+    if (url.pathname.startsWith('/api/contas')) {
+      try {
+        if (req.method === 'GET' && url.pathname === '/api/contas') {
+          const all = bills.loadContas()
+          const open = bills.openContas()
+          const paid = all.filter((c) => c.status === 'paga').sort((a, b) => (b.pagaEm ?? '').localeCompare(a.pagaEm ?? '')).slice(0, 8)
+          return json(res, 200, { open: open.map((c) => ({ ...c, text: bills.describeConta(c) })), paid: paid.map((c) => ({ ...c, text: bills.describeConta(c) })) })
+        }
+        if (req.method === 'POST' && url.pathname === '/api/contas/ler') {
+          const { b64, linha, nome } = await readBody(req, 16_000_000)
+          const r = b64 ? await bills.readDocument(Buffer.from(String(b64), 'base64')) : bills.readLine(String(linha ?? ''), String(nome ?? ''))
+          return json(res, 200, r)
+        }
+        if (req.method === 'POST' && url.pathname === '/api/contas/salvar') {
+          const { id, beneficiario, vencimento } = await readBody(req)
+          return json(res, 200, bills.saveReading(String(id ?? ''), { beneficiario: String(beneficiario ?? ''), vencimento: String(vencimento ?? '') }))
+        }
+        if (req.method === 'POST' && url.pathname === '/api/contas/pagar') {
+          const { id, paga } = await readBody(req)
+          return json(res, 200, bills.markPaid(String(id ?? ''), paga !== false))
+        }
+        if (req.method === 'DELETE' && url.pathname === '/api/contas') return json(res, 200, { ok: bills.removeConta(String(url.searchParams.get('id') ?? '')) })
+      } catch (e) {
+        return json(res, 400, { error: (e as Error).message })
+      }
+    }
     if (url.pathname === '/api/avisos') {
       if (req.method === 'GET')
         return json(res, 200, listWatchers().map((w) => ({ id: w.id, label: w.label, text: describeWatcher(w), lastAnswer: w.lastAnswer ?? '', lastAlert: w.lastAlert ?? '', lastCheck: w.lastCheck ?? 0, error: w.lastError ?? '' })))
@@ -765,6 +792,8 @@ startRoutines()
 startCalendar()
 // "Me avisa quando…": volta a acompanhar o que estava ativo.
 startWatchers()
+// Contas a pagar: aviso na véspera, no dia e no atraso.
+bills.startBills()
 
 // ---------------------------------------------------------------------------
 // Modo celular

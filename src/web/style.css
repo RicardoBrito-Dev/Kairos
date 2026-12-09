@@ -1010,3 +1010,13 @@ details.route-form summary { cursor: pointer; font-size: 12px; font-weight: 600;
 
 .card h3.sub { margin-top: 14px; }
 .rem-list small.err { color: #ff8a8a; }
+.bills-add { display: grid; gap: 6px; margin-top: 8px; }
+.bills-file { display: inline-block; text-align: center; cursor: pointer; }
+.bills-read { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(56,225,255,0.04); display: grid; gap: 6px; font-size: 13px; }
+.bills-read .ok { color: #7cf3a0; }
+.bills-read .warn { color: #ffb86b; }
+.bills-read input { background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 12px; }
+.bills-read code, .rem-list code { font-size: 11px; word-break: break-all; color: var(--muted); }
+.rem-list li.late .rem-main > span:first-child { color: #ff8a8a; }
+.rem-list li.today .rem-main > span:first-child { color: #ffd36e; }
+.bills-paid { margin-top: 8px; }

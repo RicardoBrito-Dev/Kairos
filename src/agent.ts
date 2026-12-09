@@ -35,6 +35,7 @@ function systemPrompt(): string {
     'Terremotos, Estação Espacial (ISS), queimadas/tempestades/vulcões (eventos da NASA), aviões no céu, satélites, furacões, lançamentos de foguete, cabos submarinos, dia/noite ou "mostra tal lugar no globo": use globo, nunca pesquisar_web.',
     'Lembrete ou alarme com horário ("me lembra às 18h de…", "me avisa daqui 20 min", "me acorda às 7"): lembretes. Resumo do dia/briefing: resumo_do_dia.',
     '"Me avisa quando…" algo mudar ou acontecer (gol, preço, vídeo novo, notícia), "fica de olho em…": me_avisa_quando. Lembrete num horário fixo é lembretes.',
+    'Contas a pagar, boletos, "paguei a conta de…", "o que vence essa semana": contas_a_pagar.',
     'Rota, caminho ou distância de carro entre dois lugares ("como chego em…", "quanto tempo até…"): globo com acao rota. Queimadas, raios, nuvens e vento no mapa: globo.',
     'Futebol (próximo jogo, resultado, jogos de hoje): futebol, antes de pesquisar_web.',
     'Compromissos, agenda, "o que tenho hoje/amanhã": agenda. Algo na tela do PC ("esse erro", "o que está aparecendo", "lê isso pra mim"): ler_tela.',

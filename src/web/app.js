@@ -410,6 +410,7 @@ events.onmessage = (e) => {
     if (event.reminder) window.KairosReminders?.show(event.reminder)
     if (event.reminders) window.KairosReminders?.load()
     if (event.avisos) window.KairosReminders?.loadWatchers()
+    if (event.contas) window.KairosBills?.load()
     if (event.toast) toast(event.toast)
     if (event.packages) window.KairosCasa?.loadPackages()
     if (event.tvapp) window.KairosCasa?.tvAppStep(event.tvapp)
