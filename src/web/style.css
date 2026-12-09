@@ -1007,3 +1007,6 @@ details.route-form summary { cursor: pointer; font-size: 12px; font-weight: 600;
 
 .side-foot .quit { flex: none; width: 42px; padding: 9px 0; }
 .side-foot .quit:hover { border-color: var(--danger); color: var(--danger); }
+
+.card h3.sub { margin-top: 14px; }
+.rem-list small.err { color: #ff8a8a; }

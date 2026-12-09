@@ -26,11 +26,13 @@ import { rotinas, timerDeDormir } from './rotinas.ts'
 import { xequeMate } from './xm.ts'
 import { conteudo } from './conteudo.ts'
 import { agenda, lerTela } from './visao.ts'
+import { avisos } from './avisos.ts'
 
 export const TOOLS: Tool[] = [
   dataEHora,
   previsaoDoTempo,
   lembretes,
+  avisos,
   agenda,
   lerTela,
   resumoDoDia,

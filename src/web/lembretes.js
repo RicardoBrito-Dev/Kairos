@@ -230,7 +230,33 @@
     }
   }
 
-  window.KairosReminders = { show, load, loadRoutines }
+  // "Me avisa quando…": o que o Kairos está acompanhando.
+  async function loadWatchers() {
+    const list = $('watch-list')
+    if (!list) return
+    try {
+      const items = await api('/api/avisos')
+      list.innerHTML = items.length
+        ? items
+            .map(
+              (w) =>
+                `<li><span>👀</span><div class="rem-main"><span>${esc(w.label)}</span><small>${esc(w.text.slice(w.label.length).replace(/^ \(|\)$/g, ''))}${w.lastCheck ? ` · conferiu às ${new Date(w.lastCheck).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}</small>${w.lastAnswer ? `<small>${esc(w.lastAnswer.slice(0, 140))}</small>` : ''}${w.error ? `<small class="err">${esc(w.error.slice(0, 120))}</small>` : ''}</div><button type="button" data-del-w="${esc(w.id)}" title="Parar">✕</button></li>`
+            )
+            .join('')
+        : '<li class="muted">Nada sendo acompanhado. Peça no chat: "me avisa quando o Flamengo fizer gol" ou "fica de olho no preço do Serum".</li>'
+      list.querySelectorAll('[data-del-w]').forEach((b) => {
+        b.onclick = async () => {
+          await api(`/api/avisos?id=${encodeURIComponent(b.dataset.delW)}`, { method: 'DELETE' }).catch(() => {})
+          loadWatchers()
+        }
+      })
+    } catch (e) {
+      list.innerHTML = `<li class="muted">Erro: ${esc(e.message)}</li>`
+    }
+  }
+
+  window.KairosReminders = { show, load, loadRoutines, loadWatchers }
   load()
   loadRoutines()
+  loadWatchers()
 })()

@@ -19,6 +19,7 @@ import { blockInfo, cachedScan, deviceLabel, scanNetwork, setNickname, wakeDevic
 import { savedTv } from './lgtv.ts'
 import * as tvApp from './tvapp.ts'
 import * as earth from './earth.ts'
+import { describeWatcher, listWatchers, startWatchers, stopWatcher } from './watchers.ts'
 import { addReminder, briefing, briefingTime, listReminders, parseWhen, removeReminders, setBriefingTime, snooze, startReminders, type Repeat } from './reminders.ts'
 import { cableInfo, cables, launches, satellites, searchPlaces, storms } from './space.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -718,6 +719,14 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
         return json(res, 502, { error: (e as Error).message })
       }
     }
+    if (url.pathname === '/api/avisos') {
+      if (req.method === 'GET')
+        return json(res, 200, listWatchers().map((w) => ({ id: w.id, label: w.label, text: describeWatcher(w), lastAnswer: w.lastAnswer ?? '', lastAlert: w.lastAlert ?? '', lastCheck: w.lastCheck ?? 0, error: w.lastError ?? '' })))
+      if (req.method === 'DELETE') {
+        stopWatcher(String(url.searchParams.get('id') ?? ''))
+        return json(res, 200, { ok: true })
+      }
+    }
     if (req.method === 'POST' && url.pathname === '/api/confirm') {
       const { id, approved } = await readBody(req)
       const resolve = pendingConfirms.get(String(id))
@@ -754,6 +763,8 @@ startPackages()
 startRoutines()
 // Agenda do Google (iCal): baixa de 15 em 15 min e avisa antes de cada compromisso.
 startCalendar()
+// "Me avisa quando…": volta a acompanhar o que estava ativo.
+startWatchers()
 
 // ---------------------------------------------------------------------------
 // Modo celular
