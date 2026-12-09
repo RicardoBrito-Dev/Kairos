@@ -387,6 +387,8 @@
               <section class="card remote" id="card-tvlg">
                 <div class="card-top"><h3>📺 TV da sala (LG)</h3><span class="tv-actions"><button class="ghost small-btn" id="tvlg-diag" type="button">Diagnóstico</button><button class="ghost small-btn" id="tvlg-pair" type="button">Conectar</button></span></div>
                 <p class="muted small" id="tvlg-status">Carregando…</p>
+                <div class="tv-now" id="tvlg-now" hidden><span id="tvlg-app"></span><label>🔊 <input id="tvlg-vol" type="range" min="0" max="100" /></label><b id="tvlg-vol-n"></b></div>
+                <button class="tv-full-btn" id="tvlg-full" type="button">🎮 Controle completo (mouse, teclado, apps)</button>
                 <div class="remote-row">
                   <button data-tv="ligar" title="Ligar">⏻ Ligar</button>
                   <button data-tv="desligar" title="Desligar">⏼ Desligar</button>
@@ -570,6 +572,43 @@
       </div>
     </div>
 
+    <div class="tv-remote" id="tv-remote" hidden>
+      <div class="tvr-top">
+        <div class="tvr-now"><b id="tvr-app">TV LG</b><label>🔊 <input id="tvr-vol" type="range" min="0" max="100" /></label><span id="tvr-vol-n"></span></div>
+        <button class="ghost small-btn" id="tvr-close" type="button" title="Fechar (Esc)">✕</button>
+      </div>
+      <div class="tvr-body">
+        <div class="tvr-col">
+          <div class="tvr-row"><button data-r-tv="ligar" title="Ligar">⏻ on</button><button data-r-tv="desligar" title="Desligar">⏻ off</button><button data-r-btn="MUTE" title="Mudo">🔇</button><button data-r-btn="INFO" title="Info">ⓘ</button><button data-r-btn="GUIDE" title="Guia">☷</button></div>
+          <div class="tvr-pad">
+            <span></span><button data-r-btn="UP">▲</button><span></span>
+            <button data-r-btn="LEFT">◀</button><button data-r-btn="ENTER" class="ok">OK</button><button data-r-btn="RIGHT">▶</button>
+            <span></span><button data-r-btn="DOWN">▼</button><span></span>
+          </div>
+          <div class="tvr-row"><button data-r-btn="BACK">↩ Voltar</button><button data-r-btn="HOME">⌂ Início</button><button data-r-btn="MENU">⚙ Menu</button></div>
+          <div class="tvr-row tvr-rocker">
+            <div><button data-r-btn="VOLUMEUP">＋</button><small>VOL</small><button data-r-btn="VOLUMEDOWN">－</button></div>
+            <div class="tvr-media"><button data-r-btn="REWIND">⏪</button><button data-r-btn="PLAY">▶</button><button data-r-btn="PAUSE">❚❚</button><button data-r-btn="FASTFORWARD">⏩</button></div>
+            <div><button data-r-btn="CHANNELUP">＋</button><small>CH</small><button data-r-btn="CHANNELDOWN">－</button></div>
+          </div>
+          <div class="tvr-nums">
+            <button data-r-btn="1">1</button><button data-r-btn="2">2</button><button data-r-btn="3">3</button>
+            <button data-r-btn="4">4</button><button data-r-btn="5">5</button><button data-r-btn="6">6</button>
+            <button data-r-btn="7">7</button><button data-r-btn="8">8</button><button data-r-btn="9">9</button>
+            <button data-r-btn="DASH">-</button><button data-r-btn="0">0</button><button data-r-btn="EXIT">Sair</button>
+          </div>
+          <div class="tvr-colors"><button data-r-btn="RED" style="--c:#ff4d4d"></button><button data-r-btn="GREEN" style="--c:#43d17a"></button><button data-r-btn="YELLOW" style="--c:#ffd24d"></button><button data-r-btn="BLUE" style="--c:#4d8bff"></button></div>
+        </div>
+        <div class="tvr-col">
+          <div class="tvr-touch" id="tvr-touch"><span>🖱 Touchpad<br /><small>arraste para mexer a setinha · toque para clicar · dois dedos (ou a roda do mouse) para rolar</small></span></div>
+          <form class="tvr-type" id="tvr-type"><input id="tvr-text" type="text" placeholder="⌨ Digitar na TV (abra a busca nela antes)" autocomplete="off" /><button class="ghost small-btn" type="submit">Enviar</button></form>
+          <div class="tvr-row tvr-typebtns"><button id="tvr-erase" type="button">⌫ Apagar</button><button id="tvr-enter" type="button">↵ Enter</button><label class="small"><input id="tvr-live" type="checkbox" /> enviar enquanto digito</label></div>
+          <h4>Apps da TV</h4>
+          <div class="tvr-apps" id="tvr-apps"><span class="muted small">Carregando…</span></div>
+          <p class="muted small tvr-keys">No PC: setas, Enter (OK), Backspace (voltar), Home, + e − (volume), espaço (pausar). Esc fecha.</p>
+        </div>
+      </div>
+    </div>
     <div class="toast" id="toast" role="status"></div>
     <div class="reminder-pop" id="block-dialog" hidden role="dialog">
       <div class="reminder-box block-box">

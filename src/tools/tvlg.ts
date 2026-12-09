@@ -1,11 +1,11 @@
 // A TV LG da sala pelo chat: "liga a TV", "abre o YouTube na TV", "coloca lofi no YouTube da TV",
 // "aumenta o volume", "muda pra HDMI 2", "manda um aviso na TV".
 
-import { apps, BUTTONS, command, diagnose, inputs, launch, pair, playYoutube, powerOn, press, savedTv, status } from '../lgtv.ts'
+import { apps, BUTTONS, command, diagnose, inputs, launch, pair, playYoutube, powerOn, press, savedTv, status, typeText } from '../lgtv.ts'
 import { emitUi } from '../ui.ts'
 import { choice, text, tool } from './tool.ts'
 
-const ACTIONS = ['diagnostico', 'conectar', 'ligar', 'desligar', 'status', 'volume', 'aumentar_volume', 'diminuir_volume', 'mudo', 'tirar_mudo', 'abrir_app', 'youtube', 'abrir_site', 'mensagem', 'entrada', 'botao', 'pausar', 'continuar', 'apagar_tela', 'listar_apps']
+const ACTIONS = ['diagnostico', 'conectar', 'ligar', 'desligar', 'status', 'volume', 'aumentar_volume', 'diminuir_volume', 'mudo', 'tirar_mudo', 'abrir_app', 'youtube', 'abrir_site', 'mensagem', 'entrada', 'botao', 'pausar', 'continuar', 'apagar_tela', 'listar_apps', 'digitar']
 
 export const tvLg = tool(
   'tv_lg',
@@ -13,7 +13,7 @@ export const tvLg = tool(
   {
     acao: choice('O que fazer', ACTIONS),
     valor: text(
-      'volume: 0 a 100 (ou quanto subir/descer). abrir_app: nome do app. youtube: o que procurar. abrir_site: endereço. mensagem: o texto. entrada: "HDMI 1"/"HDMI 2". botao: ' +
+      'volume: 0 a 100 (ou quanto subir/descer). abrir_app: nome do app. youtube: o que procurar. abrir_site: endereço. mensagem: o texto. digitar: o texto para o campo de busca aberto na TV. entrada: "HDMI 1"/"HDMI 2". botao: ' +
         BUTTONS.slice(0, 12).join(', ') +
         '…'
     )
@@ -23,6 +23,10 @@ export const tvLg = tool(
     const v = String(valor ?? '').trim()
     try {
       switch (acao) {
+        case 'digitar':
+          if (!v) return 'Faltou o texto.'
+          await typeText(v, { enter: true })
+          return `Digitei "${v}" na TV (precisa estar com o campo de busca aberto nela).`
         case 'diagnostico':
           return (await diagnose()).join('\n')
         case 'conectar': {

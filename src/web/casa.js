@@ -302,3 +302,215 @@
     }
   }
 })()
+
+// ---------------------------------------------------------------------------
+// Controle completo da TV: tela cheia (no celular vira o controle remoto), mouse (touchpad),
+// digitar na TV, apps instalados com ícone, o que está passando e o volume.
+// ---------------------------------------------------------------------------
+
+;(() => {
+  const $ = (id) => document.getElementById(id)
+  if (!$('tv-remote')) return
+  const TOKEN = document.querySelector('meta[name="kairos-token"]').content
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+  const call = (path, body) =>
+    window.KairosApi(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => {
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.error ?? `erro ${r.status}`)
+      return d
+    })
+  const oops = (e) => window.toast?.(`TV: ${e.message}`)
+  const press = (btn) => call('/api/casa/tv', { acao: 'botao', valor: btn }).catch(oops)
+  const remote = $('tv-remote')
+  const isOpen = () => !remote.hidden
+
+  // ----- o que está passando e o volume (no card e no controle) -----
+  let volBusy = false
+  let statusTimer = null
+  async function loadStatus() {
+    try {
+      const s = await call('/api/casa/tv/status')
+      $('tvlg-now').hidden = false
+      const app = s.app ? `▶ ${s.app}` : 'Ligada'
+      $('tvlg-app').textContent = app
+      $('tvr-app').textContent = `${app}${s.model ? ` · ${s.model}` : ''}`
+      if (!volBusy && s.volume != null) {
+        $('tvlg-vol').value = $('tvr-vol').value = s.volume
+        $('tvlg-vol-n').textContent = $('tvr-vol-n').textContent = s.muted ? '🔇' : String(s.volume)
+      }
+    } catch {
+      $('tvlg-now').hidden = true
+      $('tvr-app').textContent = 'TV desligada ou fora da rede'
+    }
+  }
+  function watchStatus(on) {
+    clearInterval(statusTimer)
+    statusTimer = on ? setInterval(() => !document.hidden && loadStatus(), 5000) : null
+    if (on) loadStatus()
+  }
+  for (const id of ['tvlg-vol', 'tvr-vol']) {
+    const el = $(id)
+    el.oninput = () => {
+      volBusy = true
+      $('tvlg-vol-n').textContent = $('tvr-vol-n').textContent = el.value
+    }
+    el.onchange = () => {
+      call('/api/casa/tv/volume', { volume: Number(el.value) })
+        .catch(oops)
+        .finally(() => setTimeout(() => (volBusy = false), 800))
+    }
+  }
+
+  // ----- abrir / fechar -----
+  function open() {
+    remote.hidden = false
+    watchStatus(true)
+    loadApps()
+  }
+  function close() {
+    remote.hidden = true
+    watchStatus(document.querySelector('.tab.active')?.dataset.tab === 'casa')
+  }
+  $('tvlg-full').onclick = open
+  $('tvr-close').onclick = close
+  remote.querySelectorAll('[data-r-btn]').forEach((b) => (b.onclick = () => press(b.dataset.rBtn)))
+  remote.querySelectorAll('[data-r-tv]').forEach((b) => (b.onclick = () => call('/api/casa/tv', { acao: b.dataset.rTv }).then((r) => window.toast?.(r.text)).catch(oops)))
+
+  // Status no card enquanto a aba Casa está aberta.
+  const casa = window.KairosCasa
+  if (casa) {
+    const act = casa.activate
+    const deact = casa.deactivate
+    casa.activate = function (...a) {
+      watchStatus(true)
+      return act?.apply(this, a)
+    }
+    casa.deactivate = function (...a) {
+      if (!isOpen()) watchStatus(false)
+      return deact?.apply(this, a)
+    }
+  }
+
+  // ----- apps da TV -----
+  let appsLoaded = false
+  async function loadApps() {
+    if (appsLoaded) return
+    try {
+      const list = await call('/api/casa/tv/apps')
+      appsLoaded = true
+      $('tvr-apps').innerHTML = list
+        .map((a) => `<button type="button" data-app-id="${esc(a.title)}" title="${esc(a.title)}">${a.icon ? `<img src="${esc(a.icon)}&token=${encodeURIComponent(TOKEN)}" alt="" loading="lazy" onerror="this.remove()" />` : '<b>📺</b>'}<span>${esc(a.title)}</span></button>`)
+        .join('')
+      $('tvr-apps').querySelectorAll('[data-app-id]').forEach((b) => (b.onclick = () => call('/api/casa/tv', { acao: 'abrir_app', valor: b.dataset.appId }).then(loadStatus).catch(oops)))
+    } catch (e) {
+      $('tvr-apps').innerHTML = `<span class="muted small">Não deu para listar: ${esc(e.message)}</span>`
+    }
+  }
+
+  // ----- touchpad (mouse da TV) -----
+  const pad = $('tvr-touch')
+  const touches = new Map()
+  let acc = { dx: 0, dy: 0, scroll: 0 }
+  let sending = false
+  let start = null
+  let moved = 0
+  const SPEED = 1.6
+  async function flush() {
+    if (sending) return
+    const { dx, dy, scroll } = acc
+    if (!dx && !dy && !scroll) return
+    acc = { dx: 0, dy: 0, scroll: 0 }
+    sending = true
+    try {
+      if (scroll) await call('/api/casa/tv/mouse', { tipo: 'scroll', dy: scroll })
+      if (dx || dy) await call('/api/casa/tv/mouse', { tipo: 'move', dx, dy })
+    } catch (e) {
+      oops(e)
+    } finally {
+      sending = false
+    }
+  }
+  setInterval(flush, 45)
+  pad.addEventListener('pointerdown', (e) => {
+    pad.setPointerCapture(e.pointerId)
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    pad.classList.add('active')
+    if (touches.size === 1) {
+      start = { t: performance.now() }
+      moved = 0
+    }
+  })
+  pad.addEventListener('pointermove', (e) => {
+    const p = touches.get(e.pointerId)
+    if (!p) return
+    const dx = e.clientX - p.x
+    const dy = e.clientY - p.y
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    moved += Math.abs(dx) + Math.abs(dy)
+    // Dois dedos: rolar. Um: mexer a setinha.
+    if (touches.size >= 2) acc.scroll += dy / touches.size
+    else {
+      acc.dx += dx * SPEED
+      acc.dy += dy * SPEED
+    }
+  })
+  const up = (e) => {
+    touches.delete(e.pointerId)
+    if (!touches.size) {
+      pad.classList.remove('active')
+      // Toque rápido sem arrastar = clique.
+      if (start && moved < 8 && performance.now() - start.t < 300) {
+        flush().then(() => call('/api/casa/tv/mouse', { tipo: 'click' }).catch(oops))
+      }
+      start = null
+    }
+  }
+  pad.addEventListener('pointerup', up)
+  pad.addEventListener('pointercancel', up)
+  pad.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault()
+      acc.scroll += Math.sign(e.deltaY) * 3
+    },
+    { passive: false }
+  )
+
+  // ----- digitar na TV -----
+  const typed = $('tvr-text')
+  let sentLive = ''
+  $('tvr-type').onsubmit = (e) => {
+    e.preventDefault()
+    const text = typed.value
+    if ($('tvr-live').checked) {
+      call('/api/casa/tv/texto', { texto: '', enter: true }).catch(oops)
+    } else if (text) call('/api/casa/tv/texto', { texto: text, enter: true }).then(() => window.toast?.('Enviado para a TV.')).catch(oops)
+    typed.value = ''
+    sentLive = ''
+  }
+  // "Enviar enquanto digito": manda só a diferença (letras novas ou apagadas).
+  typed.addEventListener('input', () => {
+    if (!$('tvr-live').checked) return
+    const now = typed.value
+    let common = 0
+    while (common < now.length && common < sentLive.length && now[common] === sentLive[common]) common++
+    const erase = sentLive.length - common
+    const add = now.slice(common)
+    sentLive = now
+    if (erase || add) call('/api/casa/tv/texto', { texto: add, apagar: erase }).catch(oops)
+  })
+  $('tvr-erase').onclick = () => call('/api/casa/tv/texto', { texto: '', apagar: 1 }).catch(oops)
+  $('tvr-enter').onclick = () => call('/api/casa/tv/texto', { texto: '', enter: true }).catch(oops)
+
+  // ----- teclado do PC manda para a TV (com o controle aberto) -----
+  const KEYS = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'ENTER', Backspace: 'BACK', Home: 'HOME', '+': 'VOLUMEUP', '=': 'VOLUMEUP', '-': 'VOLUMEDOWN', ' ': 'PAUSE', m: 'MUTE' }
+  document.addEventListener('keydown', (e) => {
+    if (!isOpen()) return
+    if (e.key === 'Escape') return close()
+    if (e.target === typed) return
+    const btn = KEYS[e.key] ?? (/^[0-9]$/.test(e.key) ? e.key : '')
+    if (!btn) return
+    e.preventDefault()
+    press(btn)
+  })
+})()

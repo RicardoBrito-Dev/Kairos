@@ -251,8 +251,18 @@ class Tv {
     throw new Error(`não consegui falar com a TV em ${this.ip} (${last?.message}). Ela está ligada e com "LG Connect Apps" ativo?`)
   }
 
-  /** Conecta e registra. onPrompt é chamado quando a TV mostra o pedido de permissão. */
+  private connecting: Promise<void> | null = null
+  private pointerOpening: Promise<MiniSocket> | null = null
+
+  /** Conecta e registra (um pedido por vez: botão, status e apps juntos não abrem várias conexões). */
   async connect(onPrompt?: () => void): Promise<void> {
+    if (this.sock?.open) return this.touch()
+    this.connecting ??= this.doConnect(onPrompt).finally(() => (this.connecting = null))
+    return this.connecting
+  }
+
+  /** onPrompt é chamado quando a TV mostra o pedido de permissão. */
+  private async doConnect(onPrompt?: () => void): Promise<void> {
     if (this.sock?.open) return this.touch()
     const sock = await this.connectSocket()
     this.sock = sock
@@ -344,9 +354,18 @@ class Tv {
     return reply.payload ?? {}
   }
 
-  /** Botões do controle (setas, OK, voltar, home…): vão por uma segunda conexão. */
-  async button(name: string): Promise<void> {
+  /** Canal dos botões e do mouse (setinha da Magic Remote): uma segunda conexão. */
+  private async pointerSocket(): Promise<MiniSocket> {
     await this.connect()
+    if (this.pointer?.open) {
+      this.touch()
+      return this.pointer
+    }
+    this.pointerOpening ??= this.openPointer().finally(() => (this.pointerOpening = null))
+    return this.pointerOpening
+  }
+
+  private async openPointer(): Promise<MiniSocket> {
     if (!this.pointer?.open) {
       const r = await this.request('com.webos.service.networkinput/getPointerInputSocket')
       const path = String(r.socketPath ?? '')
@@ -354,7 +373,21 @@ class Tv {
       // A TV às vezes devolve wss:// com a porta 3001; usa o que ela mandar.
       this.pointer = await openSocket(path, 5000)
     }
-    this.pointer.send(`type:button\nname:${name}\n\n`)
+    this.touch()
+    return this.pointer
+  }
+
+  /** Botões do controle (setas, OK, voltar, home, números…). */
+  async button(name: string): Promise<void> {
+    ;(await this.pointerSocket()).send(`type:button\nname:${name}\n\n`)
+  }
+
+  /** Mouse: mexe a setinha, clica ou rola. */
+  async mouse(kind: 'move' | 'click' | 'scroll', dx = 0, dy = 0): Promise<void> {
+    const sock = await this.pointerSocket()
+    if (kind === 'click') sock.send('type:click\n\n')
+    else if (kind === 'scroll') sock.send(`type:scroll\ndx:0\ndy:${Math.round(dy)}\n\n`)
+    else sock.send(`type:move\ndx:${Math.round(dx)}\ndy:${Math.round(dy)}\ndown:0\n\n`)
   }
 }
 
@@ -420,17 +453,61 @@ export async function powerOn(): Promise<string> {
 // Comandos prontos
 // ---------------------------------------------------------------------------
 
-export const BUTTONS = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'BACK', 'HOME', 'EXIT', 'MENU', 'INFO', 'PLAY', 'PAUSE', 'STOP', 'REWIND', 'FASTFORWARD', 'VOLUMEUP', 'VOLUMEDOWN', 'MUTE', 'CHANNELUP', 'CHANNELDOWN', 'RED', 'GREEN', 'YELLOW', 'BLUE', 'NETFLIX', 'AMAZON']
+export const BUTTONS = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'BACK', 'HOME', 'EXIT', 'MENU', 'INFO', 'PLAY', 'PAUSE', 'STOP', 'REWIND', 'FASTFORWARD', 'VOLUMEUP', 'VOLUMEDOWN', 'MUTE', 'CHANNELUP', 'CHANNELDOWN', 'RED', 'GREEN', 'YELLOW', 'BLUE', 'NETFLIX', 'AMAZON', 'GUIDE', 'DASH', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
 
 export interface TvApp {
   id: string
   title: string
+  icon?: string
 }
 
 export async function apps(): Promise<TvApp[]> {
   const t = await getTv()
   const r = await t.request('com.webos.applicationManager/listLaunchPoints')
-  return (r.launchPoints ?? []).map((a: any) => ({ id: String(a.id), title: String(a.title) }))
+  return (r.launchPoints ?? []).map((a: any) => ({ id: String(a.id), title: String(a.title), icon: a.largeIcon || a.icon ? String(a.largeIcon || a.icon) : undefined }))
+}
+
+/** Mouse da TV (a setinha da Magic Remote). */
+export async function mouse(kind: 'move' | 'click' | 'scroll', dx = 0, dy = 0): Promise<void> {
+  await (await getTv()).mouse(kind, dx, dy)
+}
+
+/**
+ * Digitar na TV: o texto vai para o campo que está aberto na tela (busca da Netflix, do YouTube…).
+ * A TV só aceita com o teclado dela aberto (clique no campo de busca antes).
+ */
+export async function typeText(text: string, opts: { enter?: boolean; erase?: number } = {}): Promise<void> {
+  const t = await getTv()
+  if (opts.erase) await t.request('com.webos.service.ime/deleteCharacters', { count: opts.erase })
+  if (text) await t.request('com.webos.service.ime/insertText', { text, replace: 0 })
+  if (opts.enter) await t.request('com.webos.service.ime/sendEnterKey')
+}
+
+export async function setVolume(volume: number): Promise<void> {
+  await (await getTv()).request('audio/setVolume', { volume: Math.max(0, Math.min(100, Math.round(volume))) })
+}
+
+/** Ícone de um app (vem da própria TV; às vezes em https com certificado dela, por isso passa por aqui). */
+export async function appIcon(url: string): Promise<{ type: string; body: Buffer } | null> {
+  const ip = savedTv().ip
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return null
+  }
+  if (!ip || u.hostname !== ip) return null
+  const { request } = u.protocol === 'https:' ? await import('node:https') : await import('node:http')
+  return new Promise((resolve) => {
+    const req = request(u, { rejectUnauthorized: false, timeout: 6000 } as any, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (c) => chunks.push(c))
+      res.on('end', () => resolve(res.statusCode === 200 ? { type: String(res.headers['content-type'] ?? 'image/png'), body: Buffer.concat(chunks) } : null))
+    })
+    req.on('error', () => resolve(null))
+    req.on('timeout', () => (req.destroy(), resolve(null)))
+    req.end()
+  })
 }
 
 const norm = (s: string) =>

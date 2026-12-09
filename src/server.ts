@@ -16,7 +16,7 @@ import * as xm from './xequemate.ts'
 import { tvLg } from './tools/tvlg.ts'
 import { addPackage, apiKey as trackKey, listPackages, refreshPackages, removePackages, startPackages, STATUS_PT, trackUrl } from './packages.ts'
 import { blockInfo, cachedScan, deviceLabel, scanNetwork, setNickname, wakeDevice } from './network.ts'
-import { savedTv } from './lgtv.ts'
+import { appIcon, apps as tvApps, mouse as tvMouse, savedTv, setVolume as tvSetVolume, status as tvStatus, typeText as tvType } from './lgtv.ts'
 import * as tvApp from './tvapp.ts'
 import * as earth from './earth.ts'
 import { infra, military, natural, rivers } from './infra.ts'
@@ -136,6 +136,33 @@ async function casaRoute(req: IncomingMessage, res: ServerResponse, url: URL): P
   if (path === 'tv' && req.method === 'GET') {
     const t = savedTv()
     return json(res, 200, { ip: t.ip ?? '', paired: Boolean(t.clientKey), mac: t.mac ?? '', name: t.name ?? '' })
+  }
+  // Controle completo: mouse, digitar, apps com ícone, status e volume.
+  if (path === 'tv/mouse' && req.method === 'POST') {
+    const { tipo, dx, dy } = await readBody(req)
+    await tvMouse(tipo === 'click' || tipo === 'scroll' ? tipo : 'move', Number(dx) || 0, Number(dy) || 0)
+    return json(res, 200, { ok: true })
+  }
+  if (path === 'tv/texto' && req.method === 'POST') {
+    const { texto, enter, apagar } = await readBody(req)
+    await tvType(String(texto ?? '').slice(0, 300), { enter: Boolean(enter), erase: Math.min(200, Number(apagar) || 0) })
+    return json(res, 200, { ok: true })
+  }
+  if (path === 'tv/apps' && req.method === 'GET') {
+    const list = await tvApps()
+    return json(res, 200, list.map((a) => ({ ...a, icon: a.icon ? `/api/casa/tv/icone?u=${encodeURIComponent(a.icon)}` : '' })))
+  }
+  if (path === 'tv/icone' && req.method === 'GET') {
+    const img = await appIcon(String(url.searchParams.get('u') ?? ''))
+    if (!img) return json(res, 404, { error: 'sem ícone' })
+    res.writeHead(200, { 'Content-Type': img.type, 'Cache-Control': 'max-age=86400' })
+    return void res.end(img.body)
+  }
+  if (path === 'tv/status' && req.method === 'GET') return json(res, 200, await tvStatus())
+  if (path === 'tv/volume' && req.method === 'POST') {
+    const { volume } = await readBody(req)
+    await tvSetVolume(Number(volume))
+    return json(res, 200, { ok: true })
   }
   if (path === 'tv' && req.method === 'POST') {
     const { acao, valor } = await readBody(req)
