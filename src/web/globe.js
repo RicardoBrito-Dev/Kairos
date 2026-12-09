@@ -103,15 +103,26 @@
     })
   }
 
-  async function init() {
+  /** O planeta holográfico (three.js, o visual do horizonte); se não der (navegador sem WebGL2), o globo antigo. */
+  async function createWorld(el) {
+    try {
+      const mod = await import('./planeta.js')
+      return mod.createPlanet(el)
+    } catch (e) {
+      console.warn('planeta holográfico indisponível, usando o globo antigo:', e.message)
+    }
     await loadLib()
-    const el = $('globe')
     // Versões novas usam "new Globe(el)"; as antigas, "Globe()(el)".
     try {
-      world = new window.Globe(el)
+      return new window.Globe(el)
     } catch {
-      world = window.Globe()(el)
+      return window.Globe()(el)
     }
+  }
+
+  async function init() {
+    const el = $('globe')
+    world = await createWorld(el)
     world
       .globeImageUrl(IMG + 'earth-night.jpg')
       .bumpImageUrl(IMG + 'earth-topology.png')
@@ -283,9 +294,32 @@
 
   let currentStyle = ''
   let lastStyleKey = ''
+  let holoClouds = null
   function applyStyle() {
     if (!world) return
     const alt = world.pointOfView().altitude
+    if (world.isHolo) {
+      // Holograma sempre; no Automático, bem de perto entra o mapa escuro (ruas e nomes).
+      let style = state.mapStyle
+      if (style === 'auto') style = alt < (currentStyle === 'escuro' ? 0.2 : 0.15) ? 'escuro' : 'holo'
+      const tiles = TILES[style]
+      const key = `holo|${style}|${state.layers.noite}|${state.layers.nuvens && state.cloudsAt}`
+      if (key === lastStyleKey) return
+      lastStyleKey = key
+      currentStyle = style
+      state.tilesOn = Boolean(tiles)
+      world.globeTileEngineMaxZoom(tiles?.max ?? 18)
+      world.globeTileEngineUrl(tiles ? tiles.url : null)
+      world.nightLayer(state.layers.noite)
+      const clouds = state.layers.nuvens ? state.clouds : null
+      if (clouds !== holoClouds) {
+        holoClouds = clouds
+        world.cloudsLayer(clouds)
+      }
+      $('globe-credit').textContent = tiles ? tiles.credit : ''
+      restylePolygons()
+      return
+    }
     // Automático: de longe as luzes da noite; de perto o mapa escuro (nítido e no tema do Kairos).
     let style = state.mapStyle
     if (style === 'auto') style = alt < (currentStyle === 'escuro' ? 1.5 : 1.3) ? 'escuro' : 'noite'

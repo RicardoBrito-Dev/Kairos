@@ -40,7 +40,7 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 - painel "O que sei sobre você" e aviso quando ele aprende algo sozinho;
 - botão "Nova conversa".
 
-**Abas, etapa 1: Globo.** Globo 3D com dados ao vivo, grátis e sem chave:
+**Abas, etapa 1: Globo.** O planeta holográfico (o mesmo visual do horizonte, em three.js): continentes em pontos, costa e fronteiras em neon, atmosfera e estrelas; o lado da noite fica apagado. Arrastar gira como no Google Earth, a roda aproxima indo para onde o cursor está, dois cliques aproximam ali e, no celular, pinça. No Mapa, **Holograma** troca para o mapa escuro bem de perto (ruas e nomes); **Satélite**, **Mapa escuro** e **Ruas** cobrem o planeta com o mapa em blocos. Se o navegador não tiver WebGL2, volta o globo antigo. Dados ao vivo, grátis e sem chave:
 
 | Camada | Fonte | Peça ao Kairos |
 |---|---|---|

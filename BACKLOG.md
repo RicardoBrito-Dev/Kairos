@@ -41,6 +41,14 @@ Ideias combinadas para depois. Marcar `[x]` ao terminar.
 - [ ] Celular como webcam do Kairos (mais pra frente)
 - [ ] Do horizonte, ainda não trazidos: navios ao vivo (AISStream, chave grátis), imagem de satélite recente (NASA GIBS), relevo 3D de perto, gravar lives (yt-dlp), galeria de prints, ditado e voz
 
+## Planeta do horizonte no Kairos (cópia completa, por etapas)
+
+- [x] Etapa 1 (v0.28.0): planeta holográfico em three.js (pontos, costa e fronteiras, atmosfera, estrelas, brilho, noite apagada), arrastar estilo Google Earth, roda indo para o cursor, pinça no celular; todas as camadas do Kairos desenhadas nele; mapa em blocos (satélite, escuro, ruas) por cima
+- [ ] Etapa 2: nomes de oceanos, mares e regiões naturais; rios e lagos com ficha; divisas finas (10 m) de perto; nomes dos países escritos na superfície
+- [ ] Etapa 3: data centers, barragens e áreas militares com ficha
+- [ ] Etapa 4: ruas, bairros e lugares de perto (OpenFreeMap), clique no chão = endereço
+- [ ] Etapa 5: mira com card (como no horizonte), satélites nas órbitas comprimidas, abertura com voo pelo sistema solar
+
 ## App do Kairos para a TV LG (webOS)
 
 - [x] Versão do Kairos como app na TV (v0.26.0): `.ipk` montado pelo próprio Kairos e instalado pelo Modo Desenvolvedor, abrindo o Kairos do PC já conectado.

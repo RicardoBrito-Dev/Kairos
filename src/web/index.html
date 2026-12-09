@@ -10,7 +10,8 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <meta name="theme-color" content="#05080f" />
     <link rel="apple-touch-icon" href="icon.svg" />
-  </head>
+      <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.184.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.184.0/examples/jsm/" } }</script>
+</head>
   <body>
     <div class="update-bar" id="update-bar" hidden></div>
     <main class="app">
@@ -100,8 +101,8 @@
             </div>
             <label class="map-style">Mapa
               <select id="globe-style">
-                <option value="auto">Automático (luzes de longe, mapa escuro de perto)</option>
-                <option value="noite">Luzes da noite</option>
+                <option value="auto">Holograma (mapa escuro bem de perto)</option>
+                <option value="noite">Só holograma</option>
                 <option value="satelite">Satélite</option>
                 <option value="escuro">Mapa escuro (com nomes)</option>
                 <option value="ruas">Ruas</option>
