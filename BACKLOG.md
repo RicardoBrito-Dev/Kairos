@@ -44,8 +44,9 @@ Ideias combinadas para depois. Marcar `[x]` ao terminar.
 ## Planeta do horizonte no Kairos (cópia completa, por etapas)
 
 - [x] Etapa 1 (v0.28.0): planeta holográfico em three.js (pontos, costa e fronteiras, atmosfera, estrelas, brilho, noite apagada), arrastar estilo Google Earth, roda indo para o cursor, pinça no celular; todas as camadas do Kairos desenhadas nele; mapa em blocos (satélite, escuro, ruas) por cima
-- [ ] Etapa 2: nomes de oceanos, mares e regiões naturais; rios e lagos com ficha; divisas finas (10 m) de perto; nomes dos países escritos na superfície
-- [ ] Etapa 3: data centers, barragens e áreas militares com ficha
+- [x] Etapa 2 (v0.29.0): nomes de oceanos, mares, serras e regiões naturais por altura; rios e lagos de perto
+- [ ] Etapa 2b: ficha dos rios e lagos ao clicar; divisas finas (10 m) de perto; nomes dos países escritos na superfície
+- [x] Etapa 3 (v0.29.0): data centers, barragens (OpenStreetMap) e áreas militares (do pacote GEV que o horizonte instala), com ficha
 - [ ] Etapa 4: ruas, bairros e lugares de perto (OpenFreeMap), clique no chão = endereço
 - [ ] Etapa 5: mira com card (como no horizonte), satélites nas órbitas comprimidas, abertura com voo pelo sistema solar
 

@@ -21,7 +21,7 @@
   const when = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
   const state = {
-    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false, webcams: false, radios: false, satelites: false, furacoes: false, foguetes: false, cabos: false, noite: false, queimadas: false, raios: false, nuvens: false, vento: false },
+    layers: { paises: true, terremotos: true, iss: true, eventos_nasa: false, avioes: false, webcams: false, radios: false, satelites: false, furacoes: false, foguetes: false, cabos: false, noite: false, queimadas: false, raios: false, nuvens: false, vento: false, infra: false, militares: false },
     /** Satélites: grupo escolhido e órbitas ([nome, NORAD, época, …], ver orbit.js). */
     satGroup: 'visual',
     sats: [],
@@ -75,6 +75,12 @@
     wind: null,
     windLines: [],
     windError: '',
+    /** Data centers e barragens: { k, x (lon), y (lat), n nome, o operador, … } */
+    infra: [],
+    infraError: '',
+    /** Áreas militares: { classes, records: [id, nome, lon, lat, oeste, sul, leste, norte, tipo, área] } */
+    mil: null,
+    milError: '',
     /** Rota de A até B. */
     route: null,
     routeError: '',
@@ -386,10 +392,55 @@
     return ''
   }
 
+  // Oceanos, mares, serras e regiões (nomes) e rios e lagos (linhas), como no planeta do horizonte:
+  // do globo inteiro só os continentes e oceanos; mares e regiões entram ao aproximar; rios bem de perto.
+  const nature = { labels: null, rivers: null, loading: false }
+  /** Altura da câmera (raios da Terra) equivalente a um nível de zoom de mapa. */
+  const zoomAlt = (z) => 20 / 2 ** z
+  const LATER = { river: 3.5, lake: 3.5, sea: 1.7, strait: 1.7, range: 1.8, desert: 1.8, region: 2.3, island: 2, ocean: 0, continent: 0 }
+  function ensureNature() {
+    if (nature.loading) return
+    nature.loading = true
+    api('/api/geo/natural').then((d) => ((nature.labels = d), scheduleAdmin())).catch(() => {})
+    api('/api/geo/rios').then((d) => ((nature.rivers = d), scheduleAdmin())).catch(() => {})
+  }
+  function natureLayers(alt, c) {
+    const out = { paths: [], labels: [] }
+    if (!state.layers.paises) return out
+    ensureNature()
+    const maxKm = Math.max(800, viewKm(alt) * 1.6)
+    const found = []
+    for (const [name, kind, minL, maxL, lat, lng, size] of nature.labels ?? []) {
+      // Continentes só bem de longe (de perto os países e estados têm a vez); oceanos sempre; o resto
+      // entre a altura em que entra (minL) e a em que sai (maxL), como no horizonte.
+      const later = LATER[kind] ?? 0
+      if (kind === 'continent' ? alt < 1.4 : kind === 'ocean' ? alt < 0.08 : alt > zoomAlt(minL + later) || alt < zoomAlt(maxL + later)) continue
+      if (kind !== 'ocean' && kind !== 'continent' && distKm(c, { lat, lng }) > maxKm) continue
+      found.push({ key: `nat:${name}:${lat}`, kind: 'natural', sub: kind, lat, lng, alt: 0.004, name, size: size ?? 0 })
+    }
+    // Os maiores primeiro, sem amontoar.
+    out.labels.push(...found.sort((a, b) => (b.sub === 'ocean') - (a.sub === 'ocean') || b.size - a.size).slice(0, 45))
+    if (nature.rivers && alt < zoomAlt(2 + 3.5)) {
+      for (const t of nature.rivers.t) {
+        if (alt > zoomAlt(t.z + 3.5)) continue
+        t.lines.forEach((l, li) => {
+          // Só os perto do que está na tela.
+          if (distKm(c, { lat: l[1], lng: l[0] }) > maxKm * 1.3 && distKm(c, { lat: l[l.length - 1], lng: l[l.length - 2] }) > maxKm * 1.3) return
+          const pts = []
+          for (let i = 0; i + 1 < l.length; i += 2) pts.push({ lat: l[i + 1], lng: l[i], alt: 0.0013 })
+          const f = nature.rivers.f[t.ids[li]]
+          out.paths.push({ points: pts, color: f?.[1] === 'lake' ? 'rgba(61,156,255,0.75)' : `rgba(61,156,255,${Math.max(0.35, 0.9 - t.z * 0.08)})`, tip: f?.[0] ?? '' })
+        })
+      }
+    }
+    return out
+  }
+
   /** Divisas (linhas) e nomes que aparecem de perto. */
   function adminLayers() {
     const alt = altNow()
-    const out = { paths: [], labels: [] }
+    const nat = natureLayers(alt, world?.pointOfView() ?? { lat: 0, lng: 0 })
+    const out = { paths: [...nat.paths], labels: [...nat.labels] }
     if (!state.layers.paises || alt > 1.6) return out
     const c = viewCenter()
     const R = viewKm(alt)
@@ -571,6 +622,22 @@
         } catch (e) {
           state.cloudsError = e.message
         }
+      if (layer === 'infra' && !state.infra.length)
+        try {
+          state.infra = await api('/api/geo/infra')
+          state.infraError = ''
+          dotsKey = ''
+        } catch (e) {
+          state.infraError = e.message
+        }
+      if (layer === 'militares' && !state.mil)
+        try {
+          state.mil = await api('/api/geo/militares')
+          state.milError = ''
+          dotsKey = ''
+        } catch (e) {
+          state.milError = e.message
+        }
       if (layer === 'vento')
         try {
           const w = await api('/api/geo/vento')
@@ -644,6 +711,17 @@
   const hm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
   const fireColor = (mw) => (mw >= 50 ? '#ff3b2f' : mw >= 10 ? '#ff8a2a' : '#ffcf5a')
   const BOLT_COLORS = ['', '#fff7b0', '#ffd400', '#ff7a00', '#ff2fd0']
+  const INFRA_STYLE = { dc: { label: 'Data center', color: '#b18cff', icon: '🖥' }, dam: { label: 'Barragem', color: '#36e0b0', icon: '🌊' } }
+  const MIL_STYLE = {
+    base: { label: 'Base militar', color: '#ff6b6b' },
+    airfield: { label: 'Aeródromo militar', color: '#7ec8ff' },
+    barracks: { label: 'Quartel', color: '#ffb547' },
+    range: { label: 'Campo de tiro', color: '#ff9fd0' },
+    training_area: { label: 'Área de treinamento', color: '#b6e36b' },
+    naval_base: { label: 'Base naval', color: '#4fd8ff' },
+    military_land: { label: 'Área militar', color: '#c9a27a' }
+  }
+  const PLANT_SOURCE = { hydro: 'Hidrelétrica', water: 'Hidrelétrica', coal: 'Carvão', gas: 'Gás', nuclear: 'Nuclear', solar: 'Solar', wind: 'Eólica', oil: 'Óleo', biomass: 'Biomassa', tidal: 'Maré' }
 
   /** Baixa uma imagem do servidor do Kairos e devolve os pixels (RGBA) e quando a NOAA mandou. */
   async function imagePixels(path) {
@@ -978,6 +1056,9 @@
       el.textContent = d.name
     } else if (d.kind === 'country' || d.kind === 'admin' || d.kind === 'muni') {
       el.textContent = d.name
+    } else if (d.kind === 'natural') {
+      el.textContent = d.name
+      el.dataset.sub = d.sub
     } else if (d.kind === 'city') {
       el.textContent = d.name
       el.classList.toggle('big', d.rank <= 3)
@@ -1078,6 +1159,10 @@
         list.push({ key: `launch:${l.id}`, kind: 'rocket', lat: l.lat, lng: l.lng, alt: 0.006, past, tip: `🚀 ${l.rocket} · ${l.mission || l.name} · ${past ? l.status : countdown(l.when)}` })
     }
     if (state.marker) list.push({ key: 'place', kind: 'place', ...state.marker, alt: 0.01 })
+    if (/^(infra|mil):/.test(state.selected ?? '')) {
+      const it = find(state.selected)
+      if (it) list.push({ key: `sel:${state.selected}`, kind: 'place', lat: it.lat, lng: it.lng, name: it.kind === 'mil' ? it.data[1] : it.data.n || INFRA_STYLE[it.data.k].label, alt: 0.01 })
+    }
     if (state.route) {
       list.push({ key: 'route:a', kind: 'place', lat: state.route.from.lat, lng: state.route.from.lng, name: `A · ${state.route.from.name.split(',')[0]}`, alt: 0.01 })
       list.push({ key: 'route:b', kind: 'place', lat: state.route.to.lat, lng: state.route.to.lng, name: `B · ${state.route.to.name.split(',')[0]}`, alt: 0.01 })
@@ -1109,6 +1194,11 @@
         if (ahead.length > 1) list.push({ key: `storm:${st.id}`, points: pts(ahead), color: '#ffffff', stroke: 0.35, dash: 0.03, gap: 0.02, animate: 8000, tip: `${st.name}: previsão` })
       }
     if (state.layers.vento) for (const l of state.windLines) list.push(l)
+    // Área militar escolhida: o retângulo dos limites dela.
+    if (state.selected?.startsWith('mil:') && state.mil) {
+      const r = state.mil.records[Number(state.selected.slice(4))]
+      if (r) list.push({ points: [[r[5], r[4]], [r[5], r[6]], [r[7], r[6]], [r[7], r[4]], [r[5], r[4]]].map(([lat, lng]) => ({ lat, lng, alt: 0.002 })), color: '#ffb547' })
+    }
     if (state.route) {
       const pts = []
       for (let i = 0; i < state.route.line.length; i += 2) pts.push({ lng: state.route.line[i], lat: state.route.line[i + 1], alt: 0.0025 })
@@ -1181,7 +1271,10 @@
     const sats = state.layers.satelites && bigGroup()
     const fires = state.layers.queimadas && state.fires
     const bolts = state.layers.raios
-    const key = `${show}-${radios}-${sats}-${state.zoomLevel}-${state.world?.at}-${state.planes.length}-${state.radios.length}-${fires && state.fires.at}-${bolts && state.lightningAt}`
+    // Como no horizonte: os pontos de infraestrutura aparecem ao aproximar (de longe eram uma nuvem).
+    const infraOn = state.layers.infra && state.zoomLevel >= 1 && state.infra.length
+    const milOn = state.layers.militares && state.zoomLevel >= 1 && state.mil
+    const key = `${show}-${radios}-${sats}-${state.zoomLevel}-${state.world?.at}-${state.planes.length}-${state.radios.length}-${fires && state.fires.at}-${bolts && state.lightningAt}-${infraOn}-${milOn}`
     if (!force && key === dotsKey && Date.now() - dotsAt < 30_000) return
     dotsKey = key
     dotsAt = Date.now()
@@ -1189,6 +1282,8 @@
     if (radios) for (const r of state.radios) dots.push({ lat: r[2], lng: r[3], color: '#ff78c8' })
     if (sats) for (const p of state.satPos.values()) dots.push({ lat: p.lat, lng: p.lng, color: '#b9f3ff' })
     if (fires) for (const c of state.fires.cells) dots.push({ lat: c[0], lng: c[1], color: fireColor(c[3]), r: Math.min(0.22, 0.05 + Math.sqrt(c[2]) * 0.02), alt: 0.003 })
+    if (infraOn) for (const p of state.infra) dots.push({ lat: p.y, lng: p.x, color: INFRA_STYLE[p.k].color, r: 0.045, alt: 0.002 })
+    if (milOn) for (const r of state.mil.records) dots.push({ lat: r[3], lng: r[2], color: MIL_STYLE[state.mil.classes[r[8]]]?.color ?? '#c9a27a', r: Math.min(0.09, 0.035 + Math.log10(1 + r[9] / 1e6) * 0.02), alt: 0.002 })
     if (bolts) for (const c of state.lightning) dots.push({ lat: c[0], lng: c[1], color: BOLT_COLORS[c[2]], r: 0.06 + c[2] * 0.015, alt: 0.006 })
     world.pointsData(dots)
   }
@@ -1231,6 +1326,8 @@
     setCount('raios', state.layers.raios && state.lightningAt ? state.lightning.length.toLocaleString('pt-BR') : 0)
     setCount('nuvens', state.layers.nuvens && state.cloudsAt ? hm(state.cloudsAt) : 0)
     setCount('vento', state.layers.vento && state.wind ? state.wind.run : 0)
+    setCount('infra', state.layers.infra && state.infra.length ? state.infra.length.toLocaleString('pt-BR') : 0)
+    setCount('militares', state.layers.militares && state.mil ? state.mil.records.length.toLocaleString('pt-BR') : 0)
     if (state.layers.noite) {
       const sun = ORBIT.subsolar()
       setCount('noite', `☀ ${sun.lat.toFixed(0)}°, ${sun.lng.toFixed(0)}°`)
@@ -1266,7 +1363,7 @@
     const list = $('info-list')
     list.innerHTML = ''
     if (state.route && (state.focusLayer === 'rota' || !Object.entries(state.layers).some(([l, on]) => on && l === state.focusLayer))) return renderRouteList(list)
-    const order = ['queimadas', 'raios', 'vento', 'nuvens', 'satelites', 'furacoes', 'foguetes', 'cabos', 'radios', 'webcams', 'avioes', 'eventos_nasa', 'terremotos']
+    const order = ['infra', 'militares', 'queimadas', 'raios', 'vento', 'nuvens', 'satelites', 'furacoes', 'foguetes', 'cabos', 'radios', 'webcams', 'avioes', 'eventos_nasa', 'terremotos']
     const shown = state.layers[state.focusLayer] && !['iss', 'noite'].includes(state.focusLayer) ? state.focusLayer : order.find((l) => state.layers[l])
     const add = (key, badge, title, sub) => {
       const li = document.createElement('li')
@@ -1274,7 +1371,29 @@
       li.onclick = () => select(key, true)
       list.append(li)
     }
-    if (shown === 'queimadas') {
+    if (shown === 'infra' || shown === 'militares') {
+      const isMil = shown === 'militares'
+      $('info-title').textContent = isMil ? 'Áreas militares perto do centro' : 'Data centers e barragens perto do centro'
+      const err = isMil ? state.milError : state.infraError
+      const c = viewCenter()
+      const items = isMil
+        ? (state.mil?.records ?? []).map((r, i) => [distKm(c, { lat: r[3], lng: r[2] }), i])
+        : state.infra.map((p, i) => [distKm(c, { lat: p.y, lng: p.x }), i])
+      items.sort((a, b) => a[0] - b[0])
+      if (!items.length) list.innerHTML = `<li><span>${esc(err || 'Carregando…')}</span></li>`
+      else {
+        list.innerHTML = `<li class="note"><small>${state.zoomLevel >= 1 ? '' : 'Aproxime o globo para ver os pontos. '}OpenStreetMap (ODbL).</small></li>`
+        for (const [d, i] of items.slice(0, 40)) {
+          if (isMil) {
+            const r = state.mil.records[i]
+            add(`mil:${i}`, `${Math.round(d)}km`, r[1], MIL_STYLE[state.mil.classes[r[8]]]?.label ?? 'Área militar')
+          } else {
+            const p = state.infra[i]
+            add(`infra:${i}`, `${Math.round(d)}km`, p.n || INFRA_STYLE[p.k].label, `${INFRA_STYLE[p.k].icon} ${INFRA_STYLE[p.k].label}${p.o ? ` · ${p.o}` : ''}`)
+          }
+        }
+      }
+    } else if (shown === 'queimadas') {
       const f = state.fires
       $('info-title').textContent = f ? `Queimadas · ${f.count.toLocaleString('pt-BR')} focos em 24 h` : 'Queimadas'
       if (!f) list.innerHTML = `<li><span>${esc(state.firesError || 'Baixando os focos da NASA (pode levar um minuto)…')}</span></li>`
@@ -1402,6 +1521,14 @@
       const mid = line[Math.floor(line.length / 2)] ?? [0, 0]
       return { kind: 'cable', lat: mid[0], lng: mid[1], data: { id: cb[0], name: cb[1], color: cb[2], ...(state.cableInfo[cb[0]] ?? {}) } }
     }
+    if (key.startsWith('infra:')) {
+      const p = state.infra[Number(key.slice(6))]
+      return p && { kind: 'infra', lat: p.y, lng: p.x, data: p }
+    }
+    if (key.startsWith('mil:')) {
+      const r = state.mil?.records[Number(key.slice(4))]
+      return r && { kind: 'mil', lat: r[3], lng: r[2], data: r }
+    }
     if (key.startsWith('fire:')) {
       const c = state.fires?.cells[Number(key.slice(5))]
       return c && { kind: 'fire', lat: c[0], lng: c[1], data: c }
@@ -1429,7 +1556,24 @@
     const d = item.data
     if (item.kind === 'quake')
       box.innerHTML = `<strong>Magnitude ${d.mag}</strong><p>${esc(d.place)}</p><p>${when(d.time)} · ${d.depth} km de profundidade</p>${d.url ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">Ver no USGS</a>` : ''}`
-    else if (item.kind === 'fire')
+    else if (item.kind === 'infra') {
+      const st = INFRA_STYLE[d.k]
+      const rows = [
+        d.o && `Operador: ${esc(d.o)}`,
+        d.ow && `Dono: ${esc(d.ow)}`,
+        d.p && `Potência: ${d.p.toLocaleString('pt-BR')} MW${d.s ? ` (${esc(PLANT_SOURCE[d.s] ?? d.s)})` : ''}`,
+        d.h && `Altura: ${d.h} m`,
+        d.a && `Desde: ${d.a}`,
+        d.l && `Andares: ${d.l}`,
+        d.d && esc(d.d.slice(0, 200))
+      ].filter(Boolean)
+      const wiki = d.wp ? `https://${d.wp.split(':')[0]}.wikipedia.org/wiki/${encodeURIComponent(d.wp.split(':').slice(1).join(':'))}` : ''
+      box.innerHTML = `<strong>${st.icon} ${esc(d.n || st.label)}</strong><p>${st.label}${d.al ? ` · ${esc(d.al)}` : ''}</p>${rows.map((r) => `<p>${r}</p>`).join('')}<p>${d.y.toFixed(4)}°, ${d.x.toFixed(4)}°</p>${d.w ? `<a href="${esc(d.w)}" target="_blank" rel="noopener">Site</a> ` : ''}${wiki ? `<a href="${esc(wiki)}" target="_blank" rel="noopener">Wikipédia</a> ` : ''}<a href="https://www.openstreetmap.org/?mlat=${d.y}&mlon=${d.x}#map=15/${d.y}/${d.x}" target="_blank" rel="noopener">OpenStreetMap</a>`
+    } else if (item.kind === 'mil') {
+      const cls = state.mil.classes[d[8]]
+      const area = d[9] >= 1e6 ? `${(d[9] / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km²` : `${Math.round(d[9] / 1e4).toLocaleString('pt-BR')} ha`
+      box.innerHTML = `<strong>🎖 ${esc(d[1])}</strong><p>${MIL_STYLE[cls]?.label ?? 'Área militar'} · ${area}</p><p>${d[3].toFixed(4)}°, ${d[2].toFixed(4)}°</p><a href="https://www.openstreetmap.org/?mlat=${d[3]}&mlon=${d[2]}#map=13/${d[3]}/${d[2]}" target="_blank" rel="noopener">OpenStreetMap</a>`
+    } else if (item.kind === 'fire')
       box.innerHTML = `<strong>🔥 ${d[2]} foco${d[2] > 1 ? 's' : ''} de fogo</strong><p>Área de ~11 km · potência máxima ${d[3].toLocaleString('pt-BR')} MW</p><p>Última detecção: ${when(d[4] * 60_000)}</p>${state.wind ? `<p>Vento: ${Math.round(windAt(state.wind, d[0], d[1]).kmh)} km/h do ${compass(windAt(state.wind, d[0], d[1]).from)}</p>` : ''}<p>${d[0].toFixed(3)}°, ${d[1].toFixed(3)}°</p><a href="https://firms.modaps.eosdis.nasa.gov/map/#d:24hrs;@${d[1].toFixed(3)},${d[0].toFixed(3)},10.0z" target="_blank" rel="noopener">Ver no mapa da NASA</a>`
     else if (item.kind === 'bolt')
       box.innerHTML = `<strong>⚡ ${['', 'Raios fracos', 'Raios moderados', 'Raios fortes', 'Tempestade elétrica forte'][d[2]]}</strong><p>Nos últimos 15 min, numa área de ~8 km.</p><p>${d[0].toFixed(2)}°, ${d[1].toFixed(2)}°</p>`
@@ -1528,11 +1672,12 @@
     elements.get(key)?.firstChild?.classList.add('selected')
     renderDetail(key)
     // A órbita do satélite e o cabo escolhido são desenhados à parte.
-    if (world && (/^(sat|cable):/.test(key) || /^(sat|cable):/.test(before ?? ''))) world.pathsData(paths())
+    if (world && (/^(sat|cable|mil):/.test(key) || /^(sat|cable|mil):/.test(before ?? ''))) world.pathsData(paths())
+    if (world && (/^(infra|mil):/.test(key) || /^(infra|mil):/.test(before ?? ''))) world.htmlElementsData(currentMarkers())
     const item = find(key)
     if (fly && item && world) {
       world.controls().autoRotate = false
-      world.pointOfView({ lat: item.lat, lng: item.lng, altitude: item.kind === 'plane' ? 0.3 : 1.6 }, 1200)
+      world.pointOfView({ lat: item.lat, lng: item.lng, altitude: item.kind === 'plane' ? 0.3 : item.kind === 'infra' || item.kind === 'mil' ? 0.06 : 1.6 }, 1200)
       afterFly(1200)
     }
   }

@@ -62,6 +62,9 @@ Agente de IA pessoal, em português. Inspirado na arquitetura do Horizonte, escr
 | Raios (15 min) | NOAA nowCOAST (rede em solo) | "mostra os raios" (amarelo fraco até magenta forte; melhor cobertura nas Américas) |
 | Nuvens | NOAA GMGSI (infravermelho, de hora em hora, dia e noite) | "mostra as nuvens" (aparecem de longe; de perto o mapa entra no lugar) |
 | Vento | modelo GFS da NOAA (10 m, grade de 1°) | "como tá o vento aqui?" (linhas correndo no sentido do vento, cor pela força) |
+| Oceanos, mares, serras, rios e lagos | Natural Earth (do planeta do horizonte) | aparecem sozinhos conforme aproxima (com a camada Países ligada) |
+| Data centers e barragens | OpenStreetMap / Open Infrastructure Map (~5 mil) | ligue a camada e aproxime; clique na lista para a ficha |
+| Áreas militares | OpenStreetMap via Overture (~36 mil), do pacote do God's Eye View que o horizonte instala | precisa do horizonte instalado neste PC (ou o caminho do `names.json` em `KAIROS_MILITARES`) |
 | Rotas de A até B | OSRM (OpenStreetMap), de carro | "quanto tempo de Campos até Macaé?" ou "🚗 Rota de A até B" nas camadas (distância, tempo sem trânsito e link pro Google Maps com trânsito) |
 
 Funciona por clique (camadas à esquerda, lista à direita, clique para voar até o ponto) e por comando: o Kairos abre a aba e leva a câmera até o lugar. O globo usa a biblioteca globe.gl, carregada da internet; sem internet, as listas continuam funcionando. Para os aviões, ponha sua cidade em `KAIROS_CITY` no `.env`. De longe os aviões do mundo aparecem como pontinhos (atualizam a cada 5 min sem conta no OpenSky, ou a cada 1 min com `OPENSKY_CLIENT_ID`/`OPENSKY_CLIENT_SECRET`); de perto viram desenhos e andam pela velocidade e rumo de cada um.

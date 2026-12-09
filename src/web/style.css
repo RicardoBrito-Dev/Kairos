@@ -1030,3 +1030,10 @@ details.route-form summary { cursor: pointer; font-size: 12px; font-weight: 600;
 .bills-add .bills-file { display: block; box-sizing: border-box; width: 100%; }
 .bills-add .remote-form { margin-top: 0; }
 .bills-add .remote-form button { flex: none; }
+.dot.infra { background: linear-gradient(90deg, #b18cff 50%, #36e0b0 50%); }
+.dot.mil { background: #ff6b6b; }
+.marker.natural { pointer-events: none; font: italic 300 11px 'Segoe UI', sans-serif; color: #7cc8ff; letter-spacing: 0.08em; white-space: nowrap; text-shadow: 0 0 6px #000; opacity: 0.85; }
+.marker.natural[data-sub="ocean"] { font-size: 13px; letter-spacing: 0.35em; text-transform: uppercase; color: #6fb8ff; opacity: 0.7; }
+.marker.natural[data-sub="continent"] { font-style: normal; font-weight: 600; font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase; color: #9fe9ff; opacity: 0.55; }
+.marker.natural[data-sub="range"], .marker.natural[data-sub="desert"], .marker.natural[data-sub="region"], .marker.natural[data-sub="island"] { color: #c9b98a; }
+.marker.natural[data-sub="river"], .marker.natural[data-sub="lake"] { color: #5aa8ff; font-size: 10px; }

@@ -19,6 +19,7 @@ import { blockInfo, cachedScan, deviceLabel, scanNetwork, setNickname, wakeDevic
 import { savedTv } from './lgtv.ts'
 import * as tvApp from './tvapp.ts'
 import * as earth from './earth.ts'
+import { infra, military, natural, rivers } from './infra.ts'
 import { describeWatcher, listWatchers, startWatchers, stopWatcher } from './watchers.ts'
 import * as bills from './bills.ts'
 import { applyUpdate, checkUpdates, startUpdates, updateInfo } from './updates.ts'
@@ -113,6 +114,10 @@ async function geoRoute(url: URL): Promise<unknown> {
     return searchPlaces(String(url.searchParams.get('q') ?? ''), Number.isFinite(lat) && Number.isFinite(lng) && url.searchParams.has('lat') ? { lat, lng } : undefined)
   }
   if (layer === 'queimadas') return earth.fires()
+  if (layer === 'infra') return infra()
+  if (layer === 'natural') return natural()
+  if (layer === 'rios') return rivers()
+  if (layer === 'militares') return military()
   if (layer === 'vento') return earth.wind()
   if (layer === 'rota') return earth.route(String(url.searchParams.get('de') ?? ''), String(url.searchParams.get('para') ?? ''))
   if (layer === 'cidade') {
