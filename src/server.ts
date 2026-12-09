@@ -21,6 +21,7 @@ import * as tvApp from './tvapp.ts'
 import * as earth from './earth.ts'
 import { describeWatcher, listWatchers, startWatchers, stopWatcher } from './watchers.ts'
 import * as bills from './bills.ts'
+import { applyUpdate, checkUpdates, startUpdates, updateInfo } from './updates.ts'
 import { addReminder, briefing, briefingTime, listReminders, parseWhen, removeReminders, setBriefingTime, snooze, startReminders, type Repeat } from './reminders.ts'
 import { cableInfo, cables, launches, satellites, searchPlaces, storms } from './space.ts'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -466,7 +467,7 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
         return void res.end(notPairedPage)
       }
       // Ligar, desligar e parear celulares é só pelo PC.
-      if (url.pathname.startsWith('/api/celular') || url.pathname.startsWith('/api/casa/tvapp') || url.pathname === '/api/sair')
+      if (url.pathname.startsWith('/api/celular') || url.pathname.startsWith('/api/casa/tvapp') || url.pathname.startsWith('/api/atualizacao/') || url.pathname === '/api/sair')
         return json(res, 403, { error: 'só pelo PC' })
     } else if (req.headers.host !== `127.0.0.1:${PORT}` && req.headers.host !== `localhost:${PORT}`) {
       // Só aceita o próprio endereço (evita sites que se passam por "localhost").
@@ -746,6 +747,11 @@ async function handle(req: IncomingMessage, res: ServerResponse, lan: boolean): 
         return json(res, 400, { error: (e as Error).message })
       }
     }
+    if (url.pathname.startsWith('/api/atualizacao')) {
+      if (req.method === 'GET') return json(res, 200, updateInfo())
+      if (req.method === 'POST' && url.pathname === '/api/atualizacao/conferir') return json(res, 200, await checkUpdates())
+      if (req.method === 'POST' && url.pathname === '/api/atualizacao/aplicar') return json(res, 200, await applyUpdate())
+    }
     if (url.pathname === '/api/avisos') {
       if (req.method === 'GET')
         return json(res, 200, listWatchers().map((w) => ({ id: w.id, label: w.label, text: describeWatcher(w), lastAnswer: w.lastAnswer ?? '', lastAlert: w.lastAlert ?? '', lastCheck: w.lastCheck ?? 0, error: w.lastError ?? '' })))
@@ -794,6 +800,8 @@ startCalendar()
 startWatchers()
 // Contas a pagar: aviso na véspera, no dia e no atraso.
 bills.startBills()
+// Atualizações: confere o GitHub a cada 30 min.
+startUpdates()
 
 // ---------------------------------------------------------------------------
 // Modo celular
@@ -849,7 +857,7 @@ async function mobileRoute(req: IncomingMessage, res: ServerResponse, url: URL):
 
 // KAIROS_CELULAR=1 no .env: já abre com o modo celular ligado.
 // Com o app da TV instalado, o endereço de rede também já abre ligado (senão a TV não entra).
-if (process.env.KAIROS_CELULAR?.trim() === '1' || tvApp.tvAppInstalled()) void startLan()
+if (process.env.KAIROS_CELULAR?.trim() === '1' || tvApp.tvAppInstalled()) setTimeout(() => void startLan(), process.env.KAIROS_RESTART ? 3000 : 0)
 
 // ---------------------------------------------------------------------------
 // Abrir a janela
@@ -881,7 +889,13 @@ server.listen(PORT, '127.0.0.1', () => {
   openWindow(url)
 })
 
+let restartTries = 0
 server.on('error', async (e: NodeJS.ErrnoException) => {
+  // Reabrindo depois de atualizar: o Kairos antigo ainda está fechando, espera a porta liberar.
+  if (e.code === 'EADDRINUSE' && process.env.KAIROS_RESTART && restartTries++ < 40) {
+    setTimeout(() => server.listen(PORT, '127.0.0.1'), 500)
+    return
+  }
   if (e.code === 'EADDRINUSE') {
     // Clicou no ícone com o Kairos já aberto (ou rodando em segundo plano): só abre a janela.
     const url = `http://127.0.0.1:${PORT}/`

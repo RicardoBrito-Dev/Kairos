@@ -208,7 +208,7 @@ export const briefingTime = () => load().briefingTime
 /** Os que já tocaram há pouco (para o "adiar" achar o texto). */
 const fired = new Map<string, Reminder>()
 
-function windowsToast(title: string, body: string): void {
+export function windowsToast(title: string, body: string): void {
   if (!isWindows) return
   // O texto vai por variável de ambiente e entra no XML escapado: nada dele vira comando.
   const script = `

@@ -1020,3 +1020,8 @@ details.route-form summary { cursor: pointer; font-size: 12px; font-weight: 600;
 .rem-list li.late .rem-main > span:first-child { color: #ff8a8a; }
 .rem-list li.today .rem-main > span:first-child { color: #ffd36e; }
 .bills-paid { margin-top: 8px; }
+.update-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 60; max-width: min(720px, 94vw); display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 14px; border: 1px solid rgba(56,225,255,0.45); background: rgba(5,12,24,0.96); box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-size: 13px; }
+.update-bar .txt { flex: 1; min-width: 0; }
+.update-bar .txt small { display: block; color: var(--muted); margin-top: 2px; }
+.update-bar ul { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
+.update-bar button { flex: none; }

@@ -411,6 +411,7 @@ events.onmessage = (e) => {
     if (event.reminders) window.KairosReminders?.load()
     if (event.avisos) window.KairosReminders?.loadWatchers()
     if (event.contas) window.KairosBills?.load()
+    if (event.update) showUpdate(event.update)
     if (event.toast) toast(event.toast)
     if (event.packages) window.KairosCasa?.loadPackages()
     if (event.tvapp) window.KairosCasa?.tvAppStep(event.tvapp)
@@ -548,3 +549,78 @@ $('quit').onclick = async () => {
   document.body.innerHTML = '<p style="margin:auto;padding:40px;color:#9fb3c8;font:16px system-ui;text-align:center">O Kairos foi fechado. Para abrir de novo, clique no ícone do Kairos.</p>'
   setTimeout(() => window.close(), 800)
 }
+
+// ---------------------------------------------------------------------------
+// Atualização do Kairos: faixa no topo com o que mudou e o botão de atualizar
+// ---------------------------------------------------------------------------
+
+let updateDismissed = ''
+let waitingRestart = false
+function showUpdate(u) {
+  const bar = $('update-bar')
+  if (!bar || !['127.0.0.1', 'localhost'].includes(location.hostname)) return
+  const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+  if (u.state === 'updating') {
+    bar.hidden = false
+    bar.innerHTML = `<span>⏳</span><div class="txt">${esc(u.step || 'Atualizando…')}<small>A janela recarrega sozinha quando terminar.</small></div>`
+    if (/Reabrindo/.test(u.step || '')) waitForRestart()
+    return
+  }
+  if (u.state === 'error' && u.error) {
+    bar.hidden = false
+    bar.innerHTML = `<span>⚠️</span><div class="txt">Não deu para atualizar sozinho.<small>${esc(u.error)}</small></div><button class="ghost small-btn" id="upd-close" type="button">Fechar</button>`
+    $('upd-close').onclick = () => (bar.hidden = true)
+    return
+  }
+  if (u.available && updateDismissed !== u.head) {
+    bar.hidden = false
+    bar.innerHTML = `<span>🆕</span><div class="txt"><b>Atualização do Kairos</b> (${u.count} ${u.count === 1 ? 'mudança' : 'mudanças'})<ul>${u.items.slice(0, 4).map((i) => `<li>${esc(i.subject)}</li>`).join('')}</ul></div><button class="ghost small-btn" id="upd-go" type="button">Atualizar agora</button><button class="ghost small-btn" id="upd-later" type="button">Depois</button>`
+    $('upd-go').onclick = () => window.KairosApi('/api/atualizacao/aplicar', { method: 'POST' }).then((r) => r.json()).then(showUpdate).catch((e) => toast(e.message))
+    $('upd-later').onclick = () => {
+      updateDismissed = u.head
+      bar.hidden = true
+    }
+    return
+  }
+  let seen = ''
+  try {
+    seen = localStorage.getItem('kairos.newsSeen') || ''
+  } catch {
+    /* sem armazenamento */
+  }
+  if (u.news?.length && seen !== u.news.join('|')) {
+    bar.hidden = false
+    bar.innerHTML = `<span>✨</span><div class="txt"><b>Novidades desta versão</b><ul>${u.news.slice(0, 6).map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div><button class="ghost small-btn" id="upd-ok" type="button">OK</button>`
+    $('upd-ok').onclick = () => {
+      try {
+        localStorage.setItem('kairos.newsSeen', u.news.join('|'))
+      } catch {
+        /* vale só agora */
+      }
+      bar.hidden = true
+    }
+    return
+  }
+  bar.hidden = true
+}
+
+/** O Kairos fechou para reabrir: espera ele voltar e recarrega (a página nova traz a chave nova). */
+function waitForRestart() {
+  if (waitingRestart) return
+  waitingRestart = true
+  const started = Date.now()
+  const tick = async () => {
+    try {
+      const r = await fetch('/', { cache: 'no-store' })
+      const html = await r.text()
+      if (r.ok && html.includes('kairos-token') && !html.includes(TOKEN)) return location.reload()
+    } catch {
+      /* ainda fechado */
+    }
+    if (Date.now() - started < 120_000) setTimeout(tick, 1500)
+    else $('update-bar').innerHTML = '<span>⚠️</span><div class="txt">O Kairos não voltou sozinho.<small>Clique no ícone do Kairos para abrir de novo.</small></div>'
+  }
+  setTimeout(tick, 2500)
+}
+
+window.KairosApi('/api/atualizacao').then((r) => (r.ok ? r.json() : null)).then((u) => u && showUpdate(u)).catch(() => {})
