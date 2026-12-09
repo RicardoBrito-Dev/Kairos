@@ -448,7 +448,9 @@ function topoArcs(topo) {
 export function createPlanet(host) {
   if (getComputedStyle(host).position === 'static') host.style.position = 'relative'
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  // Resolução um pouco abaixo da tela em monitores de alta densidade: o brilho e os pontos pesavam.
+  const PIXEL_RATIO = Math.min(window.devicePixelRatio, 1.25)
+  renderer.setPixelRatio(PIXEL_RATIO)
   renderer.setClearColor(0x000000, 0)
   renderer.debug.checkShaderErrors = false
   renderer.domElement.style.display = 'block'
@@ -830,7 +832,13 @@ export function createPlanet(host) {
   const camDir = new THREE.Vector3()
   let viewW = 1
   let viewH = 1
+  const lastCam = new THREE.Vector3(NaN, 0, 0)
+  let htmlDirty = true
   function placeHtml(force = false) {
+    // Marcadores só se mexem quando a câmera mexe ou a lista muda.
+    if (!force && !htmlDirty && lastCam.distanceToSquared(camera.position) < 1e-10) return
+    lastCam.copy(camera.position)
+    htmlDirty = false
     camDir.copy(camera.position).normalize()
     const dist = camera.position.length()
     const horizon = R / dist
@@ -1111,6 +1119,7 @@ export function createPlanet(host) {
   function frame(now) {
     if (!running) return
     requestAnimationFrame(frame)
+    if (document.hidden) return
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     uTime.value += dt
@@ -1179,7 +1188,7 @@ export function createPlanet(host) {
     landMat.uniforms.uOn.value = tilesLayer.on ? THREE.MathUtils.clamp((alt - 1.2) / 0.6, 0, 1) : 1
     if (cloudMesh) cloudMesh.material.opacity = 0.55 * THREE.MathUtils.clamp((alt - 0.05) / 0.25, 0, 1)
     tilesLayer.update(alt)
-    if (hoverPending && !down && now - hoverAt0 > 70) {
+    if (hoverPending && !down && now - hoverAt0 > 120) {
       hoverAt0 = now
       doHover()
     }
@@ -1196,10 +1205,11 @@ export function createPlanet(host) {
     viewH = h
     renderer.setSize(w, h)
     composer.setSize(w, h)
-    bloom.setSize(w, h)
+    // O brilho em meia resolução (fica igual e custa um quarto).
+    bloom.setSize(Math.round((w * PIXEL_RATIO) / 2), Math.round((h * PIXEL_RATIO) / 2))
     camera.aspect = w / Math.max(h, 1)
     camera.updateProjectionMatrix()
-    const px = Math.min(window.devicePixelRatio, 2)
+    const px = PIXEL_RATIO
     const scale = (h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))) * px
     landMat.uniforms.uScale.value = h * 0.62 * px
     ptsMat.uniforms.uScale.value = scale

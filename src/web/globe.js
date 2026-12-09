@@ -1825,6 +1825,8 @@
         })
       }
       await loading
+      // O planeta só desenha com a aba Globo aberta (nas outras abas ele pesava o Kairos todo).
+      world?.resumeAnimation?.()
       resize()
       refreshActive()
       startTimers()
@@ -1832,6 +1834,7 @@
     deactivate() {
       active = false
       stopTimers()
+      world?.pauseAnimation?.()
     },
     /** Pedido vindo do Kairos (ferramenta globo). */
     async handle(event) {
