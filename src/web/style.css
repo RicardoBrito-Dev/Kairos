@@ -1159,3 +1159,37 @@ details.route-form summary { cursor: pointer; font-size: 12px; font-weight: 600;
 .tvr-app-icon img, .tvr-now-inner img { position: absolute; inset: 0; }
 .tvr-app-icon.ok, .tvr-now-inner.ok { color: transparent; background: var(--ibg, #1b2333); }
 .tvr-app-icon img, .tvr-now-inner img { object-fit: contain; }
+
+/* card da TV na aba Casa: mesmo visual do controle completo, em tamanho de card */
+.remote .tvc { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 10px 0 6px; padding: 16px 12px 14px; border-radius: 28px;
+  background: linear-gradient(180deg, #172133 0%, #0c121d 60%, #0a0f18 100%); border: 1px solid rgba(255,255,255,0.07);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -14px 30px rgba(0,0,0,0.35); }
+.remote .tvc-line { display: flex; justify-content: space-between; width: 100%; gap: 4px; }
+.remote .tvc-line.media { justify-content: center; gap: 12px; }
+.remote .tvc button { padding: 0; min-width: 0; }
+.remote .tvc .rb { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.06); background: linear-gradient(180deg, #1f2a3e, #131b2a);
+  box-shadow: 0 3px 0 rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08); color: #cfe2f7; }
+.remote .tvc .rb.power { color: #ff6b6b; }
+.remote .tvc .rb.off { color: #7f93ab; }
+.remote .tvc .rb.sm { width: 36px; height: 36px; }
+.remote .tvc svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.remote .tvc .rb:hover, .remote .tvc .ring-btn:hover, .remote .tvc .rocker button:hover { color: #8ff0ff; border-color: rgba(56,225,255,0.4); }
+.remote .tvc-mid { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 6px; }
+.remote .tvc .tvr-ring { width: 150px; height: 150px; flex: none; }
+.remote .tvc .ring-btn { position: absolute; width: 48px; height: 48px; border: none; background: transparent; color: #cfe2f7; border-radius: 50%; display: grid; place-items: center; }
+.remote .tvc .ring-btn svg { width: 22px; height: 22px; }
+.remote .tvc .ring-btn.up { top: 2px; left: 51px; } .remote .tvc .ring-btn.down { bottom: 2px; left: 51px; top: auto; }
+.remote .tvc .ring-btn.left { left: 2px; top: 51px; } .remote .tvc .ring-btn.right { right: 2px; top: 51px; left: auto; }
+.remote .tvc .ring-ok { position: absolute; left: 40px; top: 40px; width: 70px; height: 70px; border-radius: 50%; font-weight: 700; font-size: 15px; letter-spacing: 0.06em; color: #04121a;
+  border: none; background: radial-gradient(circle at 40% 35%, #b9f8ff, #38e1ff 55%, #149bc4); box-shadow: 0 4px 0 #0b5d78, 0 0 24px rgba(56,225,255,0.35); }
+.remote .tvc .ring-ok:hover { filter: brightness(1.08); }
+.remote .tvc .rocker { width: 42px; flex: none; }
+.remote .tvc .rocker button { height: 44px; border: none; background: transparent; border-radius: 0; color: #cfe2f7; }
+.remote .tvc .rb:active, .remote .tvc .ring-ok:active, .remote .tvc .rocker button:active { transform: translateY(2px); }
+.remote .tvc-apps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.remote .tvc-apps .tvr-app { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 2px 6px; border-radius: 14px; background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(255,255,255,0.06); }
+.remote .tvc-apps .tvr-app.now { border-color: rgba(56,225,255,0.8); box-shadow: 0 0 0 2px rgba(56,225,255,0.12); }
+.remote .tvc-apps .tvr-app-icon { width: 42px; height: 42px; border-radius: 12px; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+.remote .tvc-apps .tvr-app > span:last-child { font-size: 10.5px; color: #cfe2f7; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote .tvc-apps .tvc-more .tvr-app-icon { background: rgba(255,255,255,0.06); color: #8ff0ff; font-size: 18px; box-shadow: none; }

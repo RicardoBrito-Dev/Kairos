@@ -389,24 +389,41 @@
                 <p class="muted small" id="tvlg-status">Carregando…</p>
                 <div class="tv-now" id="tvlg-now" hidden><span id="tvlg-app"></span><label>🔊 <input id="tvlg-vol" type="range" min="0" max="100" /></label><b id="tvlg-vol-n"></b></div>
                 <button class="tv-full-btn" id="tvlg-full" type="button">🎮 Controle completo (mouse, teclado, apps)</button>
-                <div class="remote-row">
-                  <button data-tv="ligar" title="Ligar">⏻ Ligar</button>
-                  <button data-tv="desligar" title="Desligar">⏼ Desligar</button>
-                  <button data-tv="mudo" title="Mudo">🔇</button>
+                <div class="tvc">
+                  <div class="tvc-line">
+                    <button class="rb power" data-r-tv="ligar" title="Ligar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></button>
+                    <button class="rb" data-r-btn="MUTE" title="Mudo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m17 9 4 6M21 9l-4 6"/></svg></button>
+                    <button class="rb" data-r-btn="BACK" title="Voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+                    <button class="rb" data-r-btn="HOME" title="Início"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-7 9 7"/><path d="M5 10v10h14V10"/></svg></button>
+                    <button class="rb off" data-r-tv="desligar" title="Desligar a TV"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></button>
+                  </div>
+                  <div class="tvc-mid">
+                    <div class="rocker"><button data-r-btn="VOLUMEUP" title="Aumentar volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><small>VOL</small><button data-r-btn="VOLUMEDOWN" title="Diminuir volume"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
+                    <div class="tvr-ring">
+                      <button class="ring-btn up" data-r-btn="UP" title="Cima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+                      <button class="ring-btn left" data-r-btn="LEFT" title="Esquerda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+                      <button class="ring-ok" data-r-btn="ENTER" title="OK">OK</button>
+                      <button class="ring-btn right" data-r-btn="RIGHT" title="Direita"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+                      <button class="ring-btn down" data-r-btn="DOWN" title="Baixo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                    </div>
+                    <div class="rocker"><button data-r-btn="CHANNELUP" title="Próximo canal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><small>CH</small><button data-r-btn="CHANNELDOWN" title="Canal anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button></div>
+                  </div>
+                  <div class="tvc-line media">
+                    <button class="rb sm" data-r-btn="REWIND" title="Voltar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z"/></svg></button>
+                    <button class="rb sm" data-r-btn="PLAY" title="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg></button>
+                    <button class="rb sm" data-r-btn="PAUSE" title="Pausar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+                    <button class="rb sm" data-r-btn="FASTFORWARD" title="Avançar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 6 7 6-7 6zM4 6l7 6-7 6z"/></svg></button>
+                  </div>
                 </div>
-                <div class="remote-pad">
-                  <span></span><button data-btn="UP">▲</button><span></span>
-                  <button data-btn="LEFT">◀</button><button data-btn="ENTER" class="ok">OK</button><button data-btn="RIGHT">▶</button>
-                  <button data-btn="BACK" title="Voltar">↩</button><button data-btn="DOWN">▼</button><button data-btn="HOME" title="Início">⌂</button>
-                </div>
-                <div class="remote-row">
-                  <button data-tv="diminuir_volume" data-val="2">🔉 −</button>
-                  <button data-tv="pausar" title="Pausar">❚❚</button>
-                  <button data-tv="continuar">▶</button>
-                  <button data-tv="aumentar_volume" data-val="2">🔊 +</button>
-                </div>
-                <div class="remote-apps">
-                  <button data-app="YouTube">YouTube</button><button data-app="Netflix">Netflix</button><button data-app="Globoplay">Globoplay</button><button data-app="Prime Video">Prime</button><button data-app="Disney">Disney+</button><button data-app="Spotify">Spotify</button><button data-input="HDMI 1">HDMI 1</button><button data-input="HDMI 2">HDMI 2</button>
+                <div class="tvc-apps" id="tvc-apps">
+                  <button type="button" class="tvr-app" data-app="YouTube"><span class="tvr-app-icon" style="--bg:#e62117">YT</span><span>YouTube</span></button>
+                  <button type="button" class="tvr-app" data-app="Netflix"><span class="tvr-app-icon" style="--bg:#b20710">N</span><span>Netflix</span></button>
+                  <button type="button" class="tvr-app" data-app="Globoplay"><span class="tvr-app-icon" style="--bg:#f24b1c">G</span><span>Globoplay</span></button>
+                  <button type="button" class="tvr-app" data-app="Prime Video"><span class="tvr-app-icon" style="--bg:#1a98ff">P</span><span>Prime</span></button>
+                  <button type="button" class="tvr-app" data-app="Disney"><span class="tvr-app-icon" style="--bg:#113ccf">D+</span><span>Disney+</span></button>
+                  <button type="button" class="tvr-app" data-app="Spotify"><span class="tvr-app-icon" style="--bg:#1db954">S</span><span>Spotify</span></button>
+                  <button type="button" class="tvr-app" data-input="HDMI 1"><span class="tvr-app-icon" style="--bg:#2b3a52">H1</span><span>HDMI 1</span></button>
+                  <button type="button" class="tvr-app" data-input="HDMI 2"><span class="tvr-app-icon" style="--bg:#2b3a52">H2</span><span>HDMI 2</span></button>
                 </div>
                 <form class="remote-form" id="tvlg-yt"><input id="tvlg-yt-q" type="text" placeholder="Tocar no YouTube da TV…" /><button class="ghost small-btn" type="submit">▶ Tocar</button></form>
                 <form class="remote-form" id="tvlg-msg"><input id="tvlg-msg-q" type="text" maxlength="200" placeholder="Mandar mensagem na tela da TV…" /><button class="ghost small-btn" type="submit">Enviar</button></form>

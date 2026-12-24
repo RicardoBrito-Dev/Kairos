@@ -375,8 +375,11 @@
   }
   $('tvlg-full').onclick = open
   $('tvr-close').onclick = close
-  remote.querySelectorAll('[data-r-btn]').forEach((b) => (b.onclick = () => press(b.dataset.rBtn)))
-  remote.querySelectorAll('[data-r-tv]').forEach((b) => (b.onclick = () => call('/api/casa/tv', { acao: b.dataset.rTv }).then((r) => window.toast?.(r.text)).catch(oops)))
+  const card = $('card-tvlg')
+  for (const root of [remote, card]) {
+    root.querySelectorAll('[data-r-btn]').forEach((b) => (b.onclick = () => press(b.dataset.rBtn)))
+    root.querySelectorAll('[data-r-tv]').forEach((b) => (b.onclick = () => call('/api/casa/tv', { acao: b.dataset.rTv }).then((r) => window.toast?.(r.text)).catch(oops)))
+  }
 
   // Status no card enquanto a aba Casa está aberta.
   const casa = window.KairosCasa
@@ -385,6 +388,7 @@
     const deact = casa.deactivate
     casa.activate = function (...a) {
       watchStatus(true)
+      loadApps()
       return act?.apply(this, a)
     }
     casa.deactivate = function (...a) {
@@ -410,15 +414,26 @@
   function paintNow() {
     const a = appList.find((x) => x.id === nowApp)
     $('tvr-app-icon').innerHTML = a ? iconHtml(a).replace('tvr-app-icon', 'tvr-now-inner') : '📺'
-    $('tvr-apps').querySelectorAll('.tvr-app').forEach((b) => b.classList.toggle('now', b.dataset.id === nowApp))
+    document.querySelectorAll('#tvr-apps .tvr-app, #tvc-apps .tvr-app').forEach((b) => b.classList.toggle('now', !!b.dataset.id && b.dataset.id === nowApp))
   }
   async function loadApps() {
     if (appsLoaded) return
     try {
       appList = await call('/api/casa/tv/apps')
       appsLoaded = true
-      $('tvr-apps').innerHTML = appList.map((a) => `<button type="button" class="tvr-app" data-id="${esc(a.id)}" data-app-id="${esc(a.title)}" title="${esc(a.title)}">${iconHtml(a)}<span>${esc(a.title)}</span></button>`).join('')
-      $('tvr-apps').querySelectorAll('[data-app-id]').forEach(
+      const tile = (a) => `<button type="button" class="tvr-app" data-id="${esc(a.id)}" data-app-id="${esc(a.title)}" title="${esc(a.title)}">${iconHtml(a)}<span>${esc(a.title)}</span></button>`
+      $('tvr-apps').innerHTML = appList.map(tile).join('')
+      // No card: os 7 primeiros da TV (na ordem dela) + "Todos", que abre o controle na aba de apps.
+      if (appList.length) {
+        $('tvc-apps').innerHTML =
+          appList.slice(0, 7).map(tile).join('') +
+          `<button type="button" class="tvr-app tvc-more" title="Todos os apps"><span class="tvr-app-icon">⋯</span><span>Todos</span></button>`
+        $('tvc-apps').querySelector('.tvc-more').onclick = () => {
+          open()
+          $('tvr-tabs').querySelector('[data-pane="apps"]')?.click()
+        }
+      }
+      document.querySelectorAll('#tvr-apps [data-app-id], #tvc-apps [data-app-id]').forEach(
         (b) =>
           (b.onclick = () =>
             call('/api/casa/tv', { acao: 'abrir_app', valor: b.dataset.appId })
