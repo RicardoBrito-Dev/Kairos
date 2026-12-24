@@ -459,12 +459,17 @@ export interface TvApp {
   id: string
   title: string
   icon?: string
+  /** Cor de fundo do ícone, quando a TV informa. */
+  color?: string
 }
 
 export async function apps(): Promise<TvApp[]> {
   const t = await getTv()
   const r = await t.request('com.webos.applicationManager/listLaunchPoints')
-  return (r.launchPoints ?? []).map((a: any) => ({ id: String(a.id), title: String(a.title), icon: a.largeIcon || a.icon ? String(a.largeIcon || a.icon) : undefined }))
+  return (r.launchPoints ?? []).map((a: any) => {
+    const icon = a.largeIcon || a.mediumLargeIcon || a.icon || a.extraLargeIcon
+    return { id: String(a.id), title: String(a.title), icon: icon ? String(icon) : undefined, color: typeof a.iconColor === 'string' ? a.iconColor : undefined }
+  })
 }
 
 /** Mouse da TV (a setinha da Magic Remote). */
@@ -488,26 +493,57 @@ export async function setVolume(volume: number): Promise<void> {
 }
 
 /** Ícone de um app (vem da própria TV; às vezes em https com certificado dela, por isso passa por aqui). */
+const iconCache = new Map<string, { type: string; body: Buffer } | null>()
+
+function getUrl(u: URL): Promise<{ type: string; body: Buffer } | null> {
+  return import(u.protocol === 'https:' ? 'node:https' : 'node:http').then(
+    ({ request }) =>
+      new Promise((resolve) => {
+        const req = request(u, { rejectUnauthorized: false, timeout: 6000 } as any, (res: any) => {
+          const chunks: Buffer[] = []
+          res.on('data', (c: Buffer) => chunks.push(c))
+          res.on('end', () => {
+            const type = String(res.headers['content-type'] ?? '')
+            const body = Buffer.concat(chunks)
+            // Algumas TVs mandam o PNG sem content-type: confere pelos bytes.
+            const image = /^image\//.test(type) || body.subarray(1, 4).toString('latin1') === 'PNG' || (body[0] === 0xff && body[1] === 0xd8)
+            resolve(res.statusCode === 200 && body.length && image ? { type: /^image\//.test(type) ? type : 'image/png', body } : null)
+          })
+        })
+        req.on('error', () => resolve(null))
+        req.on('timeout', () => (req.destroy(), resolve(null)))
+        req.end()
+      })
+  )
+}
+
+const privateHost = (h: string) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|localhost$)/.test(h)
+
 export async function appIcon(url: string): Promise<{ type: string; body: Buffer } | null> {
   const ip = savedTv().ip
+  if (!ip || !url) return null
+  if (iconCache.has(url)) return iconCache.get(url)!
   let u: URL
   try {
-    u = new URL(url)
+    // Caminho sem endereço ("/resources/…"): é do servidor da TV.
+    u = new URL(url.startsWith('/') ? `http://${ip}:3000${url}` : url)
   } catch {
     return null
   }
-  if (!ip || u.hostname !== ip) return null
-  const { request } = u.protocol === 'https:' ? await import('node:https') : await import('node:http')
-  return new Promise((resolve) => {
-    const req = request(u, { rejectUnauthorized: false, timeout: 6000 } as any, (res) => {
-      const chunks: Buffer[] = []
-      res.on('data', (c) => chunks.push(c))
-      res.on('end', () => resolve(res.statusCode === 200 ? { type: String(res.headers['content-type'] ?? 'image/png'), body: Buffer.concat(chunks) } : null))
-    })
-    req.on('error', () => resolve(null))
-    req.on('timeout', () => (req.destroy(), resolve(null)))
-    req.end()
-  })
+  // Só busca na própria TV (ou num endereço da rede de casa que ela informou).
+  if (u.hostname === 'localhost' || u.hostname.startsWith('127.')) u.hostname = ip
+  if (u.hostname !== ip && !privateHost(u.hostname)) return null
+  let img = await getUrl(u)
+  if (!img) {
+    // A TV às vezes informa http na 3000 e só serve em https na 3001 (ou o contrário).
+    const alt = new URL(u.href)
+    alt.protocol = u.protocol === 'https:' ? 'http:' : 'https:'
+    alt.port = u.protocol === 'https:' ? '3000' : '3001'
+    img = await getUrl(alt)
+  }
+  if (iconCache.size > 150) iconCache.clear()
+  iconCache.set(url, img)
+  return img
 }
 
 const norm = (s: string) =>
@@ -582,7 +618,7 @@ export async function playYoutube(query: string): Promise<string> {
   return v.title
 }
 
-export async function status(): Promise<{ ip: string; volume?: number; muted?: boolean; app?: string; model?: string }> {
+export async function status(): Promise<{ ip: string; volume?: number; muted?: boolean; app?: string; appId?: string; model?: string }> {
   const t = await getTv()
   const [vol, app, info] = await Promise.all([
     t.request('audio/getVolume').catch(() => ({})),
@@ -591,12 +627,13 @@ export async function status(): Promise<{ ip: string; volume?: number; muted?: b
   ])
   const volume = vol.volumeStatus?.volume ?? vol.volume
   const muted = vol.volumeStatus?.muteStatus ?? vol.muted
-  let appName = String(app.appId ?? '')
+  const appId = String(app.appId ?? '')
+  let appName = appId
   if (appName) {
     const list = await apps().catch(() => [] as TvApp[])
     appName = list.find((a) => a.id === appName)?.title ?? appName
   }
-  return { ip: t.ip, volume: typeof volume === 'number' ? volume : undefined, muted: typeof muted === 'boolean' ? muted : undefined, app: appName || undefined, model: info.modelName }
+  return { ip: t.ip, volume: typeof volume === 'number' ? volume : undefined, muted: typeof muted === 'boolean' ? muted : undefined, app: appName || undefined, appId: appId || undefined, model: info.modelName }
 }
 
 export async function command(uri: string, payload: object = {}): Promise<any> {

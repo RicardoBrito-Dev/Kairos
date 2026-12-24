@@ -1044,38 +1044,118 @@ details.route-form summary { cursor: pointer; font-size: 12px; font-weight: 600;
 .tv-now span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent, #38e1ff); }
 .tv-now input, .tvr-now input { width: 110px; accent-color: #38e1ff; vertical-align: middle; }
 .tv-full-btn { width: 100%; margin: 4px 0 2px; padding: 9px; border-radius: 10px; border: 1px solid rgba(56,225,255,0.5); background: rgba(56,225,255,0.08); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
-.tv-remote { position: fixed; inset: 0; z-index: 80; background: #03060c; display: flex; flex-direction: column; padding: 14px; overflow-y: auto; }
-.tvr-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.tvr-now { flex: 1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
-.tvr-now b { color: var(--accent, #38e1ff); }
-.tvr-body { display: grid; grid-template-columns: minmax(280px, 380px) minmax(280px, 1fr); gap: 18px; max-width: 1000px; width: 100%; margin: 0 auto; }
-.tvr-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.tv-remote button { background: #0b1626; color: var(--text); border: 1px solid var(--line); border-radius: 12px; font: inherit; cursor: pointer; padding: 10px; font-size: 15px; touch-action: manipulation; }
-.tv-remote button:active { background: rgba(56,225,255,0.25); }
-.tvr-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; align-items: center; }
-.tvr-pad { display: grid; grid-template-columns: repeat(3, 72px); grid-auto-rows: 60px; gap: 8px; justify-content: center; }
-.tvr-pad .ok { border-radius: 50%; border-color: #38e1ff; font-weight: 700; }
-.tvr-rocker > div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.tvr-rocker small { color: var(--muted); font-size: 11px; }
-.tvr-rocker > div:not(.tvr-media) button { width: 54px; }
-.tvr-media { flex-direction: row !important; flex-wrap: wrap; justify-content: center; }
-.tvr-media button { padding: 8px 10px; }
-.tvr-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.tvr-nums button { padding: 8px; }
-.tvr-colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.tvr-colors button { height: 14px; padding: 0; background: var(--c); border: none; border-radius: 7px; }
-.tvr-touch { height: 260px; border: 1px dashed rgba(56,225,255,0.5); border-radius: 16px; background: radial-gradient(circle at 50% 40%, rgba(56,225,255,0.08), transparent 70%); display: grid; place-items: center; text-align: center; color: var(--muted); touch-action: none; user-select: none; cursor: crosshair; }
-.tvr-touch.active { border-style: solid; background: rgba(56,225,255,0.12); }
-.tvr-type { display: flex; gap: 6px; }
-.tvr-type input { flex: 1; min-width: 0; background: #0b1220; color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: inherit; }
-.tvr-typebtns label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-.tv-remote h4 { margin: 6px 0 0; font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-.tvr-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
-.tvr-apps button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; font-size: 11px; }
-.tvr-apps img { width: 44px; height: 44px; object-fit: contain; border-radius: 8px; }
-.tvr-apps button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-@media (max-width: 720px) {
-  .tvr-body { grid-template-columns: 1fr; }
-  .tvr-touch { height: 200px; }
+
+/* ---------- Controle remoto da TV (tela cheia) ---------- */
+.tv-remote { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; overflow-y: auto; padding: 16px 18px 24px; color: #e6f1ff;
+  background: radial-gradient(1200px 600px at 20% -10%, rgba(56,225,255,0.10), transparent 60%), radial-gradient(900px 600px at 110% 110%, rgba(140,90,255,0.10), transparent 60%), #04070d; }
+.tv-remote svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tv-remote button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.tvr-top { display: flex; align-items: center; gap: 14px; max-width: 1040px; width: 100%; margin: 0 auto 14px; }
+.tvr-now { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tvr-now-icon { width: 46px; height: 46px; border-radius: 14px; flex: none; display: grid; place-items: center; overflow: hidden; background: linear-gradient(145deg, #16233a, #0b1220); border: 1px solid rgba(255,255,255,0.08); font-weight: 700; font-size: 15px; }
+.tvr-now-icon img { width: 100%; height: 100%; object-fit: contain; }
+.tvr-now-txt { display: flex; flex-direction: column; min-width: 0; }
+.tvr-now-txt small { font-size: 11px; color: #7f93ab; letter-spacing: 0.08em; text-transform: uppercase; }
+.tvr-now-txt b { font-size: 16px; color: #8ff0ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvr-volume { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); }
+.tvr-volume input { width: 140px; accent-color: #38e1ff; }
+.tvr-volume span { min-width: 22px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; color: #9fb3c8; }
+.tvr-x { width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); display: grid; place-items: center; }
+.tvr-tabs { display: none; }
+.tvr-body { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 28px; max-width: 1040px; width: 100%; margin: 0 auto; align-items: start; }
+
+/* o controle em si: corpo arredondado como um controle de verdade */
+.tvr-remote { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 26px 22px 18px; border-radius: 44px;
+  background: linear-gradient(180deg, #172133 0%, #0c121d 55%, #0a0f18 100%); border: 1px solid rgba(255,255,255,0.07);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -20px 40px rgba(0,0,0,0.35), 0 30px 80px rgba(0,0,0,0.6); }
+.tvr-line { display: flex; justify-content: space-between; width: 100%; gap: 8px; }
+.tvr-line.three { justify-content: space-around; }
+.rb { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; border: 1px solid rgba(255,255,255,0.06);
+  background: linear-gradient(180deg, #1f2a3e, #131b2a); box-shadow: 0 3px 0 rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08); color: #cfe2f7; transition: transform 0.06s, background 0.15s; }
+.rb:active, .ring-btn:active, .ring-ok:active, .rocker button:active, .tvr-nums button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,0.45); }
+.rb.power { color: #ff6b6b; }
+.rb.off { color: #7f93ab; }
+.rb.wide { width: 82px; height: 54px; border-radius: 18px; display: flex; flex-direction: column; gap: 2px; }
+.rb.wide span { font-size: 10px; color: #8ea3bb; letter-spacing: 0.04em; }
+.rb.sm { width: 40px; height: 40px; }
+.rb.sm svg { width: 18px; height: 18px; }
+
+/* anel direcional com OK no meio */
+.tvr-ring { position: relative; width: 214px; height: 214px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #223049, #121a29 70%); border: 1px solid rgba(255,255,255,0.07);
+  box-shadow: 0 6px 0 rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08), 0 0 40px rgba(56,225,255,0.06); }
+.ring-btn { position: absolute; width: 70px; height: 70px; border: none; background: transparent; color: #cfe2f7; display: grid; place-items: center; border-radius: 50%; }
+.ring-btn:hover { color: #8ff0ff; }
+.ring-btn svg { width: 28px; height: 28px; }
+.ring-btn.up { top: 2px; left: 72px; } .ring-btn.down { bottom: 2px; left: 72px; } .ring-btn.left { left: 2px; top: 72px; } .ring-btn.right { right: 2px; top: 72px; }
+.tv-remote .ring-ok { position: absolute; left: 57px; top: 57px; width: 100px; height: 100px; border-radius: 50%; font-weight: 700; font-size: 18px; letter-spacing: 0.06em; color: #04121a;
+  border: none; background: radial-gradient(circle at 40% 35%, #b9f8ff, #38e1ff 55%, #149bc4); box-shadow: 0 4px 0 #0b5d78, 0 0 30px rgba(56,225,255,0.35); }
+
+/* volume e canal em "gangorra" */
+.tvr-rockers { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.rocker { display: flex; flex-direction: column; align-items: center; width: 58px; border-radius: 30px; overflow: hidden;
+  background: linear-gradient(180deg, #1f2a3e, #131b2a); border: 1px solid rgba(255,255,255,0.06); box-shadow: 0 3px 0 rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08); }
+.rocker button { width: 100%; height: 54px; border: none; background: transparent; color: #cfe2f7; display: grid; place-items: center; }
+.rocker small { font-size: 10px; letter-spacing: 0.12em; color: #7f93ab; padding: 2px 0; }
+.tvr-media { display: grid; grid-template-columns: repeat(2, 40px); gap: 10px; }
+
+.tvr-numbox { width: 100%; }
+.tvr-numbox summary { cursor: pointer; text-align: center; font-size: 12px; color: #7f93ab; list-style: none; padding: 6px; border-radius: 12px; }
+.tvr-numbox summary::-webkit-details-marker { display: none; }
+.tvr-numbox[open] summary { color: #8ff0ff; }
+.tvr-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.tvr-nums button { height: 44px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06); background: linear-gradient(180deg, #1c2638, #121a28); box-shadow: 0 2px 0 rgba(0,0,0,0.45); font-size: 17px; display: grid; place-items: center; }
+.tvr-nums svg { width: 18px; height: 18px; }
+.tvr-colors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+.tvr-colors button { height: 12px; border-radius: 6px; border: none; background: var(--c); box-shadow: 0 0 12px color-mix(in srgb, var(--c) 45%, transparent); }
+.tvr-brand { font-size: 11px; letter-spacing: 0.3em; color: #3b4b61; text-transform: uppercase; margin-top: 2px; }
+
+/* lado direito: touchpad, teclado e apps */
+.tvr-side { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.tvr-pane { display: flex; flex-direction: column; gap: 10px; }
+.tvr-touch { height: 280px; border-radius: 28px; display: grid; place-items: center; text-align: center; user-select: none; touch-action: none; cursor: crosshair;
+  background: radial-gradient(circle at 50% 30%, rgba(56,225,255,0.10), transparent 65%), linear-gradient(180deg, #111a29, #0a1019);
+  border: 1px solid rgba(56,225,255,0.25); box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 20px 50px rgba(0,0,0,0.45); color: #7f93ab; transition: border-color 0.15s, box-shadow 0.15s; }
+.tvr-touch b { display: block; color: #cfe2f7; font-size: 15px; margin-bottom: 6px; font-weight: 600; }
+.tvr-touch small { font-size: 12px; line-height: 1.5; }
+.tvr-touch.active { border-color: rgba(56,225,255,0.8); box-shadow: inset 0 0 40px rgba(56,225,255,0.12), 0 0 0 4px rgba(56,225,255,0.08); }
+.tvr-type { display: flex; gap: 8px; }
+.tvr-type input { flex: 1; min-width: 0; background: #0b1220; color: #e6f1ff; border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 12px 14px; font: inherit; }
+.tvr-type input:focus { outline: none; border-color: rgba(56,225,255,0.6); }
+.tvr-type button, .tvr-typebtns button { border-radius: 14px; border: 1px solid rgba(255,255,255,0.08); background: linear-gradient(180deg, #1f2a3e, #131b2a); padding: 10px 16px; }
+.tvr-typebtns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tvr-typebtns label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: #8ea3bb; margin-left: auto; }
+.tv-remote h4 { margin: 0; font-size: 11px; color: #7f93ab; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; }
+.tvr-apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
+.tvr-app { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px 10px; border-radius: 22px; border: 1px solid rgba(255,255,255,0.06);
+  background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01)); transition: transform 0.12s, border-color 0.15s, background 0.15s; }
+.tvr-app:hover { transform: translateY(-2px); border-color: rgba(56,225,255,0.45); background: rgba(56,225,255,0.06); }
+.tvr-app.now { border-color: rgba(56,225,255,0.8); box-shadow: 0 0 0 3px rgba(56,225,255,0.12); }
+.tvr-app-icon { width: 64px; height: 64px; border-radius: 18px; overflow: hidden; display: grid; place-items: center; box-shadow: 0 8px 20px rgba(0,0,0,0.45);
+  font-weight: 800; font-size: 22px; color: #fff; letter-spacing: -0.02em; background: var(--bg, linear-gradient(145deg, #23314a, #121a28)); }
+.tvr-app-icon img { width: 100%; height: 100%; object-fit: cover; }
+.tvr-app > span:last-child { font-size: 12px; color: #cfe2f7; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tvr-keys { font-size: 12px; color: #5d6f86; margin: 4px 0 0; }
+
+@media (max-width: 760px) {
+  .tv-remote { padding: 12px 12px 20px; }
+  .tvr-top { gap: 10px; margin-bottom: 10px; }
+  .tvr-volume { padding: 6px 10px; }
+  .tvr-volume input { width: 90px; }
+  .tvr-now-txt small { display: none; }
+  .tvr-tabs { display: flex; gap: 6px; max-width: 420px; width: 100%; margin: 0 auto 14px; padding: 4px; border-radius: 999px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); }
+  .tvr-tabs button { flex: 1; border: none; background: transparent; padding: 9px 0; border-radius: 999px; color: #8ea3bb; font-size: 14px; }
+  .tvr-tabs button.on { background: linear-gradient(180deg, #1f2a3e, #131b2a); color: #8ff0ff; box-shadow: inset 0 1px 0 rgba(255,255,255,0.08); }
+  .tvr-body { grid-template-columns: 1fr; gap: 0; }
+  .tvr-pane { display: none; }
+  .tvr-pane.on { display: flex; }
+  .tvr-remote { max-width: 360px; width: 100%; margin: 0 auto; }
+  .tvr-touch { height: 52vh; }
   .tvr-keys { display: none; }
+  .tvr-apps { grid-template-columns: repeat(3, 1fr); }
 }
+.tvr-now-icon .tvr-now-inner { width: 100%; height: 100%; display: grid; place-items: center; background: var(--bg); position: relative; }
+.tvr-app-icon, .tvr-now-inner { position: relative; }
+.tvr-app-icon img, .tvr-now-inner img { position: absolute; inset: 0; }
+.tvr-app-icon.ok, .tvr-now-inner.ok { color: transparent; background: var(--ibg, #1b2333); }
+.tvr-app-icon img, .tvr-now-inner img { object-fit: contain; }

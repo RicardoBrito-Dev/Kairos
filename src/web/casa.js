@@ -333,7 +333,9 @@
       $('tvlg-now').hidden = false
       const app = s.app ? `▶ ${s.app}` : 'Ligada'
       $('tvlg-app').textContent = app
-      $('tvr-app').textContent = `${app}${s.model ? ` · ${s.model}` : ''}`
+      $('tvr-app').textContent = s.app || `TV ${s.model ?? 'LG'}`
+      nowApp = s.appId || ''
+      paintNow()
       if (!volBusy && s.volume != null) {
         $('tvlg-vol').value = $('tvr-vol').value = s.volume
         $('tvlg-vol-n').textContent = $('tvr-vol-n').textContent = s.muted ? '🔇' : String(s.volume)
@@ -391,21 +393,56 @@
     }
   }
 
-  // ----- apps da TV -----
+  // ----- apps da TV (com o ícone que a própria TV mostra) -----
   let appsLoaded = false
+  let appList = []
+  let nowApp = ''
+  /** Sem ícone (ou se ele não carregar): um quadradinho colorido com as iniciais. */
+  const initials = (t) => t.replace(/[^\p{L}\p{N} ]/gu, '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '▶'
+  const tint = (t, color) => {
+    if (color) return color
+    let h = 0
+    for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) % 360
+    return `linear-gradient(145deg, hsl(${h} 70% 45%), hsl(${(h + 40) % 360} 70% 28%))`
+  }
+  const iconHtml = (a) =>
+    `<span class="tvr-app-icon" style="--bg:${esc(tint(a.title, a.color))};--ibg:${esc(a.color || '#1b2333')}">${initials(a.title)}${a.icon ? `<img src="${esc(a.icon)}&token=${encodeURIComponent(TOKEN)}" alt="" loading="lazy" onload="this.parentNode.classList.add('ok')" onerror="this.remove()" />` : ''}</span>`
+  function paintNow() {
+    const a = appList.find((x) => x.id === nowApp)
+    $('tvr-app-icon').innerHTML = a ? iconHtml(a).replace('tvr-app-icon', 'tvr-now-inner') : '📺'
+    $('tvr-apps').querySelectorAll('.tvr-app').forEach((b) => b.classList.toggle('now', b.dataset.id === nowApp))
+  }
   async function loadApps() {
     if (appsLoaded) return
     try {
-      const list = await call('/api/casa/tv/apps')
+      appList = await call('/api/casa/tv/apps')
       appsLoaded = true
-      $('tvr-apps').innerHTML = list
-        .map((a) => `<button type="button" data-app-id="${esc(a.title)}" title="${esc(a.title)}">${a.icon ? `<img src="${esc(a.icon)}&token=${encodeURIComponent(TOKEN)}" alt="" loading="lazy" onerror="this.remove()" />` : '<b>📺</b>'}<span>${esc(a.title)}</span></button>`)
-        .join('')
-      $('tvr-apps').querySelectorAll('[data-app-id]').forEach((b) => (b.onclick = () => call('/api/casa/tv', { acao: 'abrir_app', valor: b.dataset.appId }).then(loadStatus).catch(oops)))
+      $('tvr-apps').innerHTML = appList.map((a) => `<button type="button" class="tvr-app" data-id="${esc(a.id)}" data-app-id="${esc(a.title)}" title="${esc(a.title)}">${iconHtml(a)}<span>${esc(a.title)}</span></button>`).join('')
+      $('tvr-apps').querySelectorAll('[data-app-id]').forEach(
+        (b) =>
+          (b.onclick = () =>
+            call('/api/casa/tv', { acao: 'abrir_app', valor: b.dataset.appId })
+              .then(() => {
+                nowApp = b.dataset.id
+                paintNow()
+                setTimeout(loadStatus, 1500)
+              })
+              .catch(oops))
+      )
+      paintNow()
     } catch (e) {
       $('tvr-apps').innerHTML = `<span class="muted small">Não deu para listar: ${esc(e.message)}</span>`
     }
   }
+
+  // ----- abas no celular (Controle, Touchpad, Apps) -----
+  $('tvr-tabs').querySelectorAll('[data-pane]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        $('tvr-tabs').querySelectorAll('[data-pane]').forEach((x) => x.classList.toggle('on', x === b))
+        remote.querySelectorAll('.tvr-pane').forEach((p) => p.classList.toggle('on', p.dataset.pane === b.dataset.pane))
+      })
+  )
 
   // ----- touchpad (mouse da TV) -----
   const pad = $('tvr-touch')
