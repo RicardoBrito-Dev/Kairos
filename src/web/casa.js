@@ -421,7 +421,7 @@
     try {
       appList = await call('/api/casa/tv/apps')
       appsLoaded = true
-      const tile = (a) => `<button type="button" class="tvr-app" data-id="${esc(a.id)}" data-app-id="${esc(a.title)}" title="${esc(a.title)}">${iconHtml(a)}<span>${esc(a.title)}</span></button>`
+      const tile = (a) => `<button type="button" class="tvr-app" data-id="${esc(a.id)}" data-app-id="${esc(a.title)}" title="${esc(a.title)}">${iconHtml(a)}<span>${esc(a.title.replace(/^Amazon Prime Video$|^Prime Video$/i, 'Prime'))}</span></button>`
       $('tvr-apps').innerHTML = appList.map(tile).join('')
       // No card: os 7 primeiros da TV (na ordem dela) + "Todos", que abre o controle na aba de apps.
       if (appList.length) {
